@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { demoModuleUrl } from './support/demo-fixtures';
+import { appTestSettings } from './support/settings.mjs';
 
 type LoginFrame = { login: boolean; target: boolean; opacity: number; path: string };
 
@@ -52,9 +54,9 @@ for (const scenario of [
         page.on('pageerror', error => errors.push(error.message));
         page.on('request', request => { if (new URL(request.url()).pathname === '/api/captcha') captchas++; });
         await page.emulateMedia({ reducedMotion: scenario.reducedMotion });
-        await page.addInitScript(animate => {
-            localStorage.setItem('THEME-SETTING', JSON.stringify({ isPageAnimate: animate, pageAnimateType: 'fade' }));
-        }, scenario.animate);
+        await page.addInitScript(({ animate, key }) => {
+            localStorage.setItem(key, JSON.stringify({ isPageAnimate: animate, pageAnimateType: 'fade' }));
+        }, { animate: scenario.animate, key: appTestSettings.themeStorageKey });
         if ('slow' in scenario) {
             await page.route('**/api/getUserInfo', async route => {
                 await new Promise(resolve => setTimeout(resolve, 700));
@@ -103,16 +105,20 @@ test('同会话保留缓存，切公司及退出换号清除旧缓存', async ({
     await page.goBack();
     await expect(page.locator('.about-page')).toHaveCount(0);
     await expect(page.locator('.ka-page__counter-num')).toHaveText('1');
-    await page.evaluate(async () => {
-        const { useUserStore } = await import(/* @vite-ignore */ '/robot-h5/src/store/modules/user.ts');
+    await page.evaluate(async moduleUrl => {
+        const { useUserStore } = await import(/* @vite-ignore */ moduleUrl);
         useUserStore().setCompanyId('login-regression-company');
-    });
+    }, demoModuleUrl('src/store/modules/user.ts'));
     await expect(page.locator('.ka-page__counter-num')).toHaveText('0');
     await page.getByRole('button', { name: '计数 +1' }).click();
     await page.evaluate(async () => {
-        const { useUserStore } = await import(/* @vite-ignore */ '/robot-h5/src/store/modules/user.ts');
-        await useUserStore().Logout();
+        const app = document.getElementById('app') as HTMLElement & {
+            __vue_app__: { config: { globalProperties: { $router: import('vue-router').Router } } };
+        };
+        await app.__vue_app__.config.globalProperties.$router.push('/mine');
     });
+    await page.locator('.mine-page').getByText('退出登录', { exact: true }).click();
+    await page.getByRole('button', { name: '退出登录', exact: true }).click();
     await expect(page.locator('.login-page')).toBeVisible();
     await expect(page.locator('.login-success')).toHaveCount(0);
     await page.getByPlaceholder('用户名', { exact: true }).fill('test');

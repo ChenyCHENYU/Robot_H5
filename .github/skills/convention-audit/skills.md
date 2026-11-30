@@ -41,7 +41,7 @@
 | 未定义变量 | 模板 `<template>` 中引用的变量/方法必须在 `<script setup>` 中定义 |
 | 必填 Props | 组件必填 props 必须传值，不可遗漏（如 C_NavBar 的 title） |
 | 响应式正确 | `ref()` / `reactive()` 使用正确，模板中不出现 `.value` |
-| 路由存在 | `router.push` / `<router-link :to>` 的目标路由必须已在 `modules.ts` 或 `menu.ts` 注册 |
+| 路由存在 | `router.push` / `<router-link :to>` 的目标路由须在当前预设启用的路由组中注册 |
 | API 端点一致 | `src/api/*.ts` 中请求路径必须与 `mock/*.ts` 端点 url 一致 |
 | PDA 兼容 | 禁止 `@layer`；`dvh` / `color-mix()` 必须有旧值回退；构建产物不得含 `@layer` |
 | 宿主通信 | 禁止 `postMessage('*')`、`window.android`、`window.webkit`、`plus.webview` 直调 |

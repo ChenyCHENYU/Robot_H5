@@ -5,7 +5,7 @@ import type { BuildOptions } from 'vite';
  * @param viteEnv - Vite 环境变量对象，包含构建所需的各种环境配置
  * @returns 构建配置选项，用于配置 Vite 的构建行为
  */
-export function createBuild(viteEnv: ViteEnv): BuildOptions {
+export function createBuild(viteEnv: ViteEnv, demos: boolean): BuildOptions {
     const { VITE_OUTPUT_DIR } = viteEnv;
     return {
         // 是否生成 source map 文件，用于调试和错误追踪
@@ -39,7 +39,7 @@ export function createBuild(viteEnv: ViteEnv): BuildOptions {
                         if (id.includes('vant')) {
                             return 'vendor-vant';
                         }
-                        if (id.includes('echarts') || id.includes('zrender')) {
+                        if (demos && (id.includes('echarts') || id.includes('zrender'))) {
                             return 'vendor-echarts';
                         }
                     }

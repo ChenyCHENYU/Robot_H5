@@ -10,12 +10,12 @@
 
 - 对话中提到：`注册路由` / `添加菜单` / `注册页面`
 
-## 两个路由文件说明
+## 页面注册与预设
 
 | 文件 | 用途 | 规则 |
 |------|------|------|
-| `src/router/modules.ts` | 所有业务子页面 | 子页面、详情页、表单页均注册于此 |
-| `src/router/menu.ts` | TabBar 底部菜单主页 | 只有 TabBar 显示的主页面 |
+| `src/router/modules.mjs` | 页面路由 | 按业务、独立应用、个人中心或演示分组 |
+| `build/app-profiles.json` | 应用预设 | 选择已启用的首页和底部 Tab 路径 |
 
 ## name 一致性三角
 
@@ -38,5 +38,5 @@ keepAlive include: ['CustomerArchive']
 ## 维护指引
 
 - 新增路由后运行 `pnpm type-check` 确认路由类型无误
-- TabBar 菜单顺序与 `src/router/menu.ts` 中数组顺序一致，调整顺序直接排序数组
+- TabBar 顺序由当前预设的 `tabs` 决定。修改后运行 `pnpm template:validate`。
 - 路由 `path` 使用 camelCase（`/customerArchive`），`name` 使用 PascalCase（`CustomerArchive`）

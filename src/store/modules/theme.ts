@@ -1,42 +1,25 @@
 import { acceptHMRUpdate, defineStore } from 'pinia';
-import { store } from '@/store';
 import { setting, type IThemeState } from '@/utils/const/theme';
 import { decryptAES } from '@miracle-web/utils';
+import { appStorageKey } from '@/utils/auth/session';
+import { appProfile } from '@/config/app-profile';
 
-const { themeMode, themeColor, themeColorList, isPageAnimate, pageAnimateType, fontScale, followSystem } = setting;
-
+const themeStorageKey = appStorageKey('THEME-SETTING');
+const canReadLegacy = appProfile.mode === 'standalone' && import.meta.env.VITE_GLOB_APP_ID === 'robot-h5';
 
 export const useThemeStore = defineStore('app-theme-store', {
-    state: (): IThemeState => ({
-        themeMode,
-        themeColor,
-        themeColorList,
-        isPageAnimate,
-        pageAnimateType,
-        fontScale,
-        followSystem,
-    }),
+    state: (): IThemeState => ({ ...setting }),
     getters: {
         getThemeMode(): 'light' | 'dark' {
             return this.themeMode;
         },
         getThemeColor(): string {
-            return this.themeColor;
-        },
-        getThemeColorList(): string[] {
-            return this.themeColorList;
-        },
-        getIsPageAnimate(): boolean {
-            return this.isPageAnimate;
-        },
-        getPageAnimateType(): string {
-            return this.pageAnimateType;
-        },
-        getFontScale(): number {
-            return this.fontScale;
-        },
-        getFollowSystem(): boolean {
-            return this.followSystem;
+            if (typeof this.themeColor !== 'string') return setting.themeColor;
+
+            const color = this.themeColor.trim();
+            if (/^#[\da-f]{6}$/i.test(color)) return color;
+            if (/^#[\da-f]{3}$/i.test(color)) return color.replace(/([\da-f])/gi, '$1$1');
+            return setting.themeColor;
         },
     },
     actions: {
@@ -49,14 +32,16 @@ export const useThemeStore = defineStore('app-theme-store', {
         setFontScale(scale: number): void {
             this.fontScale = Math.min(1.15, Math.max(0.85, scale));
         },
-        setFollowSystem(follow: boolean): void {
-            this.followSystem = follow;
-        },
     },
     // 开启数据缓存
     persist: {
-        key: 'THEME-SETTING',
-        storage: window.localStorage,
+        key: themeStorageKey,
+        // 读写均只保留偏好字段，旧缓存中的内置色盘不会进入 Pinia。
+        pick: Object.keys(setting),
+        storage: {
+            getItem: key => localStorage.getItem(key) ?? (canReadLegacy ? localStorage.getItem('THEME-SETTING') : null),
+            setItem: (key, value) => localStorage.setItem(key, value),
+        },
         serializer: {
             serialize: JSON.stringify,
             deserialize: (value: string) => {
@@ -73,9 +58,4 @@ export const useThemeStore = defineStore('app-theme-store', {
 
 if (import.meta.hot) {
     import.meta.hot.accept(acceptHMRUpdate(useThemeStore, import.meta.hot));
-}
-
-// Need to be used outside the setup
-export function useThemeStoreWithOut() {
-    return useThemeStore(store);
 }

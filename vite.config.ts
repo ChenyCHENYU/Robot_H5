@@ -1,64 +1,17 @@
 import { fontScalePlugin } from './build/vite/plugin/fontScale';
 import { localIconsPlugin } from './build/vite/plugin/localIcons';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { defineConfig, type UserConfig, type ConfigEnv, type Plugin } from 'vite';
-import { getNowTime, pathResolve, wrapperEnv } from './build/utils';
+import { getNowTime, pathResolve } from './build/utils';
 import { createVitePlugins } from './build/vite/plugin';
 import { createProxy } from './build/vite/proxy';
 import { createBuild } from './build/vite/build';
 import autoprefixer from 'autoprefixer';
 import { postcssPxToViewProtConfig } from './build/vite/plugin/postcssPxToView';
 import { postcssLegacyFallbacks } from './build/vite/plugin/postcssLegacyFallbacks';
+import { resolveAppProfile } from './build/app-profiles.mjs';
+import type { AppProfile } from './src/config/app-profile';
+import { detectBranchName, getEnvironmentFromMode, getViteEnvironmentValues, isGitDirty, readGitCommit } from './scripts/build-environment.mjs';
 import pkg from './package.json';
-
-interface BuildEnvironmentDefinition {
-    label: string;
-    mode: string;
-    aliases: string[];
-    branches: string[];
-    values: Record<string, string | boolean>;
-}
-
-interface BuildEnvironmentDocument {
-    shared: Record<string, string | boolean>;
-    environments: Record<string, BuildEnvironmentDefinition>;
-}
-
-const buildEnvironmentDocument = JSON.parse(
-    readFileSync(new URL('./build/environments.json', import.meta.url), 'utf8'),
-) as BuildEnvironmentDocument;
-
-const readGitValue = (args: string[]): string => {
-    try {
-        return execFileSync('git', args, {
-            cwd: process.cwd(),
-            encoding: 'utf8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-        }).trim();
-    } catch {
-        return '';
-    }
-};
-
-const detectBuildBranch = (): string => {
-    const branch = [
-        process.env.CI_COMMIT_REF_NAME,
-        process.env.CI_COMMIT_BRANCH,
-        process.env.BRANCH_NAME,
-        process.env.GITHUB_HEAD_REF,
-        process.env.GITHUB_REF_NAME,
-        process.env.BUILD_SOURCEBRANCHNAME,
-        process.env.GIT_LOCAL_BRANCH,
-        process.env.GIT_BRANCH,
-        readGitValue(['rev-parse', '--abbrev-ref', 'HEAD']),
-    ].find(value => String(value || '').trim());
-    return String(branch || '')
-        .trim()
-        .replace(/^refs\/heads\//, '')
-        .replace(/^refs\/remotes\//, '')
-        .replace(/^(origin|gitee)\//, '');
-};
 
 const firstNonEmpty = (...values: Array<string | undefined>): string =>
     String(values.find(value => String(value || '').trim()) || '').trim();
@@ -70,9 +23,9 @@ const formatChinaTimestamp = (value = new Date()): string => {
 };
 
 const createBuildIdentity = (
-    environmentName: string,
-    environment: BuildEnvironmentDefinition,
+    environment: { name: string; label: string; mode: string },
     viteEnv: ViteEnv,
+    profile: AppProfile,
 ) => ({
     schemaVersion: 1,
     application: {
@@ -81,17 +34,13 @@ const createBuildIdentity = (
         version: pkg.version,
     },
     build: {
-        environment: environmentName,
+        environment: environment.name,
         environmentLabel: environment.label,
         target: 'h5',
         mode: environment.mode,
-        branch: detectBuildBranch(),
-        commitSha: firstNonEmpty(
-            process.env.CI_COMMIT_SHA,
-            process.env.GIT_COMMIT,
-            readGitValue(['rev-parse', 'HEAD']),
-        ),
-        dirty: Boolean(readGitValue(['status', '--porcelain'])),
+        branch: detectBranchName(),
+        commitSha: readGitCommit(),
+        dirty: isGitDirty(),
         builtAt: formatChinaTimestamp(),
         pipelineId: firstNonEmpty(
             process.env.CI_PIPELINE_ID,
@@ -105,14 +54,29 @@ const createBuildIdentity = (
         apiPrefix: String(viteEnv.VITE_GLOB_API_URL_PREFIX),
         uploadUrl: String(viteEnv.VITE_GLOB_UPLOAD_URL),
         appMode: String(viteEnv.VITE_APP_MODE),
+        profile: profile.id,
         mbaseOrigin: String(viteEnv.VITE_MBASE_ORIGIN || ''),
     },
 });
 
-const createBuildIdentityPlugin = (identity: ReturnType<typeof createBuildIdentity>): Plugin => ({
+const disabledModules = (profile: AppProfile): RegExp[] => [
+    ...(profile.account ? [] : [/\/src\/views\/mine\//]),
+    ...(profile.auth === 'host' ? [/\/src\/views\/login\/(?!components\/LogoutTransition\/)/] : []),
+    ...(profile.demos ? [] : [/\/src\/views\/(?:demo\/(?!customer\/)|chart\/|template\/|hooks\/)/]),
+];
+
+const createBuildIdentityPlugin = (identity: ReturnType<typeof createBuildIdentity>, profile: AppProfile): Plugin => ({
     name: 'robot-h5:build-identity',
     apply: 'build',
-    generateBundle() {
+    generateBundle(_options, bundle) {
+        const excluded = disabledModules(profile);
+        for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== 'chunk') continue;
+            const leaked = Object.entries(chunk.modules).find(([id, module]) =>
+                module.renderedLength > 0 && excluded.some(pattern => pattern.test(id.replace(/\\/g, '/'))),
+            );
+            if (leaked) this.error(`应用预设 ${profile.id} 打包了未启用模块：${leaked[0]}`);
+        }
         this.emitFile({
             type: 'asset',
             fileName: 'env.json',
@@ -153,17 +117,18 @@ const validateBaseEnvironment = (environmentName: string, viteEnv: ViteEnv): voi
     }
 };
 
-const validateIntegratedEnvironment = (environmentName: string, viteEnv: ViteEnv): void => {
-    if (!['sit', 'uat', 'pre', 'production'].includes(environmentName)) return;
-    if (viteEnv.VITE_APP_MODE !== 'integrated' || viteEnv.VITE_USE_MOCK) {
-        throw new Error(`${environmentName} 必须使用 integrated 模式并关闭 Mock。`);
+function validatePortalOrigin(origin: string | undefined, local: boolean) {
+    const url = origin ? new URL(origin) : null;
+    const loopback = local && url?.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (!url || url.origin !== origin || (url.protocol !== 'https:' && !loopback)) {
+        throw new Error('集成预设必须配置 VITE_MBASE_ORIGIN（HTTPS，或开发环境的 HTTP 回环地址），不得包含路径。');
     }
-    const portalOrigin = new URL(String(viteEnv.VITE_MBASE_ORIGIN || ''));
-    const apiUrl = new URL(String(viteEnv.VITE_GLOB_API_URL || ''));
-    if (portalOrigin.origin !== viteEnv.VITE_MBASE_ORIGIN || portalOrigin.protocol !== 'https:') {
-        throw new Error('VITE_MBASE_ORIGIN 必须是无路径的完整 HTTPS Origin。');
-    }
-    if (apiUrl.protocol !== 'https:') {
+}
+
+const validateNetworkEnvironment = (environmentName: string, viteEnv: ViteEnv): void => {
+    const local = environmentName === 'development';
+    if (viteEnv.VITE_APP_MODE === 'integrated') validatePortalOrigin(viteEnv.VITE_MBASE_ORIGIN, local);
+    if (!local && environmentName !== 'vercel' && new URL(viteEnv.VITE_GLOB_API_URL).protocol !== 'https:') {
         throw new Error('线上环境 VITE_GLOB_API_URL 必须使用 HTTPS。');
     }
 };
@@ -177,7 +142,6 @@ const validateBuildConfiguration = (
     if (command !== 'build') return;
     validateBuildLock(command, mode, environmentName);
     validateBaseEnvironment(environmentName, viteEnv);
-    validateIntegratedEnvironment(environmentName, viteEnv);
 };
 
 // 应用信息
@@ -198,27 +162,14 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
     // 是否是构建 (dev/serve 或 build)
     const isBuild = command === 'build';
 
-    const environmentEntry = Object.entries(buildEnvironmentDocument.environments).find(
-        ([, environment]) => environment.mode === mode,
-    );
-    if (!environmentEntry) {
-        throw new Error(`未注册的 Vite mode：${mode}`);
-    }
-    const [environmentName, environment] = environmentEntry;
-
-    // 环境配置统一来自 build/environments.json（共享默认值 + 环境差异覆盖），
-    // 不再读取根目录 .env.* 文件。
-    const rawEnv: Record<string, string> = {};
-    for (const [key, value] of Object.entries(buildEnvironmentDocument.shared)) {
-        rawEnv[key] = typeof value === 'string' ? value : String(value);
-    }
-    for (const [key, value] of Object.entries(environment.values || {})) {
-        rawEnv[key] = typeof value === 'string' ? value : String(value);
-    }
-    // 保持与旧 .env 文件一致的处理链（true/false 布尔化、VITE_PROXY 解析、process.env 回写）
-    const viteEnv = wrapperEnv(rawEnv);
+    const environment = getEnvironmentFromMode(mode);
+    if (!environment) throw new Error(`未注册的 Vite mode：${mode}`);
+    const environmentName = environment.name;
+    const profile = resolveAppProfile(environmentName, process.env.ROBOT_H5_PROFILE);
+    const viteEnv = getViteEnvironmentValues(environmentName, profile);
     validateBuildConfiguration(command, mode, environmentName, viteEnv);
-    const buildIdentity = createBuildIdentity(environmentName, environment, viteEnv);
+    validateNetworkEnvironment(environmentName, viteEnv);
+    const buildIdentity = createBuildIdentity(environment, viteEnv, profile);
 
     // 将全部 VITE_* 以编译期常量注入，保证 src 中 import.meta.env.VITE_* 可用
     const importMetaEnvDefines = Object.fromEntries(
@@ -233,7 +184,7 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
     return {
         base: VITE_PUBLIC_PATH,
         root,
-        plugins: [localIconsPlugin(), ...createVitePlugins(viteEnv, isBuild), createBuildIdentityPlugin(buildIdentity)],
+        plugins: [localIconsPlugin(), ...createVitePlugins(viteEnv, isBuild), createBuildIdentityPlugin(buildIdentity, profile)],
         resolve: {
             alias: [
                 {
@@ -274,7 +225,7 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
         server: {
             host: true,
             open: true,
-            port: Number(VITE_PORT),
+            port: VITE_PORT,
             proxy: createProxy(viteEnv.VITE_PROXY),
             // 预热文件以降低启动期间的初始页面加载时长（** 匹配所有层级子文件）
             warmup: {
@@ -287,7 +238,7 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
                 ],
             },
         },
-        build: createBuild(viteEnv),
+        build: createBuild(viteEnv, profile.demos),
         esbuild: {
             // 使用esbuild来构建去掉console和debugger，
             drop: mode === 'production' ? ['console', 'debugger'] : [],
@@ -295,6 +246,10 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
         define: {
             __APP_INFO__: JSON.stringify(__APP_INFO__),
             __BUILD_ID__: JSON.stringify(buildIdentity),
+            __APP_PROFILE__: JSON.stringify(profile),
+            __ROBOT_HOST_AUTH__: JSON.stringify(profile.auth === 'host'),
+            __ROBOT_ACCOUNT__: JSON.stringify(profile.account),
+            __ROBOT_DEMOS__: JSON.stringify(profile.demos),
             ...importMetaEnvDefines,
         },
         // 预优化依赖，避免首次访问时 Vite 发现新依赖触发 "reloading"

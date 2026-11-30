@@ -32,7 +32,7 @@
                         </div>
                     </template>
                     <template #right-icon>
-                        <VanSwitch v-model="isDebug" size="22px" @change="v => setOpenEruda(v)" />
+                        <VanSwitch :model-value="appStore.openEruda" size="22" @update:model-value="appStore.setOpenEruda" />
                     </template>
                 </VanCell>
             </div>
@@ -75,6 +75,5 @@
     defineOptions({ name: 'DemoPage' });
 
     const { toggleTheme } = useTheme();
-    const { openEruda, setOpenEruda } = useAppStore();
-    const isDebug = ref(openEruda);
+    const appStore = useAppStore();
 </script>

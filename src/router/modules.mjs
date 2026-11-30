@@ -1,14 +1,138 @@
-import type { RouteRecordRaw } from 'vue-router';
+// @ts-check
+// Node reads the route records for profile validation. Vite resolves the lazy page imports.
+/** @typedef {import('vue-router').RouteRecordRaw} RouteRecord */
 
-const routeModuleList: Array<RouteRecordRaw> = [
-  // ─── 404 ─────────────────────────────────────
+/** @type {RouteRecord[]} */
+export const standaloneRoutes = [
   {
-    path: '/404',
-    name: 'NotFound',
+    path: '/dashboard',
+    name: 'DashboardPage',
+    meta: { title: '首页', icon: 'ph:house-bold', keepAlive: true, mbaseRoot: true },
+    component: () => import('@/views/dashboard/index.vue'),
+  },
+];
+
+/** @type {RouteRecord[]} */
+export const businessRoutes = [
+  {
+    path: '/customerArchive',
+    name: 'CustomerArchive',
     meta: {
-      title: '页面不存在',
+      permissionPath: '/customerArchive',
+      title: '客户档案',
+      icon: 'ph:address-book-bold',
+      mbaseRoot: true,
+      keepAlive: true,
     },
-    component: () => import('@/views/exception/index.vue'),
+    component: () => import('@/views/demo/customer/index.vue'),
+  },
+  {
+    path: '/customerDetail',
+    name: 'CustomerDetail',
+    meta: {
+      permissionPath: '/customerArchive',
+      title: '客户档案详情',
+    },
+    component: () => import('@/views/demo/customer/detail.vue'),
+  },
+  {
+    path: '/customerForm',
+    name: 'CustomerForm',
+    meta: {
+      permissionPath: '/customerArchive',
+      permissionAction: { create: 'customer:add', edit: 'customer:edit' },
+      title: '新增客户',
+    },
+    component: () => import('@/views/demo/customer/form.vue'),
+  },
+];
+
+/** @type {RouteRecord[]} */
+export const accountRoutes = [
+  {
+    path: '/mine',
+    name: 'Mine',
+    meta: { title: '我的', icon: 'ph:user-bold', mbaseRoot: true },
+    component: () => import('@/views/mine/index.vue'),
+  },
+  {
+    path: '/about',
+    name: 'About',
+    meta: {
+      title: '关于',
+    },
+    component: () => import('@/views/mine/about/index.vue'),
+  },
+  {
+    path: '/editUserInfo',
+    name: 'EditUserInfo',
+    meta: {
+      title: '编辑个人信息',
+    },
+    component: () => import('@/views/mine/edit-user-info/index.vue'),
+  },
+  {
+    path: '/editNickname',
+    name: 'EditNickname',
+    meta: {
+      title: '修改昵称(该页面已缓存)',
+      keepAlive: true,
+    },
+    component: () => import('@/views/mine/edit-nickname/index.vue'),
+  },
+  {
+    path: '/editSign',
+    name: 'EditSign',
+    meta: {
+      title: '修改签名',
+    },
+    component: () => import('@/views/mine/edit-sign/index.vue'),
+  },
+  {
+    path: '/accountSetting',
+    name: 'AccountSetting',
+    meta: {
+      title: '账号与安全',
+    },
+    component: () => import('@/views/mine/account/index.vue'),
+  },
+  {
+    path: '/changePassword',
+    name: 'ChangePassword',
+    meta: {
+      title: '修改登录密码',
+    },
+    component: () => import('@/views/mine/change-password/index.vue'),
+  },
+  {
+    path: '/themeSetting',
+    name: 'ThemeSetting',
+    meta: {
+      title: '主题设置',
+    },
+    component: () => import('@/views/mine/theme/index.vue'),
+  },
+];
+
+/** @type {RouteRecord[]} */
+export const demoRoutes = [
+  {
+    path: '/demo',
+    name: 'DemoPage',
+    meta: { title: '组件', icon: 'ph:squares-four-bold', mbaseRoot: true },
+    component: () => import('@/views/demo/index.vue'),
+  },
+  {
+    path: '/template',
+    name: 'TemplatePage',
+    meta: { title: '模板', icon: 'ph:browsers-bold', mbaseRoot: true },
+    component: () => import('@/views/template/index.vue'),
+  },
+  {
+    path: '/hooks',
+    name: 'HooksPage',
+    meta: { title: '能力', icon: 'ph:atom-bold', mbaseRoot: true },
+    component: () => import('@/views/hooks/index.vue'),
   },
   {
     path: '/requestAnimationFrame',
@@ -71,14 +195,6 @@ const routeModuleList: Array<RouteRecordRaw> = [
     component: () => import('@/components/C_WebSite/index.vue'),
   },
   {
-    path: '/about',
-    name: 'About',
-    meta: {
-      title: '关于',
-    },
-    component: () => import('@/views/mine/about/index.vue'),
-  },
-  {
     path: '/openInstall',
     name: 'OpenInstall',
     meta: {
@@ -93,55 +209,6 @@ const routeModuleList: Array<RouteRecordRaw> = [
       title: '指令合集',
     },
     component: () => import('@/views/demo/directives/index.vue'),
-  },
-  {
-    path: '/editUserInfo',
-    name: 'EditUserInfo',
-    meta: {
-      title: '编辑个人信息',
-    },
-    component: () => import('@/views/mine/edit-user-info/index.vue'),
-  },
-  {
-    path: '/editNickname',
-    name: 'EditNickname',
-    meta: {
-      title: '修改昵称(该页面已缓存)',
-      keepAlive: true,
-    },
-    component: () => import('@/views/mine/edit-nickname/index.vue'),
-  },
-  {
-    path: '/editSign',
-    name: 'EditSign',
-    meta: {
-      title: '修改签名',
-    },
-    component: () => import('@/views/mine/edit-sign/index.vue'),
-  },
-  {
-    path: '/accountSetting',
-    name: 'AccountSetting',
-    meta: {
-      title: '账号与安全',
-    },
-    component: () => import('@/views/mine/account/index.vue'),
-  },
-  {
-    path: '/changePassword',
-    name: 'ChangePassword',
-    meta: {
-      title: '修改登录密码',
-    },
-    component: () => import('@/views/mine/change-password/index.vue'),
-  },
-  {
-    path: '/themeSetting',
-    name: 'ThemeSetting',
-    meta: {
-      title: '主题设置',
-    },
-    component: () => import('@/views/mine/theme/index.vue'),
   },
   {
     path: '/popupDemo',
@@ -192,40 +259,13 @@ const routeModuleList: Array<RouteRecordRaw> = [
     component: () => import('@/views/demo/c-table/index.vue'),
   },
   {
-    path: '/customerArchive',
-    name: 'CustomerArchive',
-    meta: {
-      title: '客户档案',
-      keepAlive: true,
-    },
-    component: () => import('@/views/demo/customer/index.vue'),
-  },
-  {
-    path: '/customerDetail',
-    name: 'CustomerDetail',
-    meta: {
-      title: '客户档案详情',
-    },
-    component: () => import('@/views/demo/customer/detail.vue'),
-  },
-  {
-    path: '/customerForm',
-    name: 'CustomerForm',
-    meta: {
-      title: '新增客户',
-    },
-    component: () => import('@/views/demo/customer/form.vue'),
-  },
-  // ─── Chart（从 TabBar 移入子页面） ─────────────────
-  {
     path: '/chart',
-    name: 'Chart',
+    name: 'ChartPage',
     meta: {
       title: 'ECharts 图表',
     },
     component: () => import('@/views/chart/index.vue'),
   },
-  // ─── Template 子页面 ──────────────────────────────
   {
     path: '/template/:domain',
     name: 'TemplateDomain',
@@ -234,7 +274,6 @@ const routeModuleList: Array<RouteRecordRaw> = [
     },
     component: () => import('@/views/template/domain/index.vue'),
   },
-  // ─── Hooks 演示页面 ──────────────────────────────
   {
     path: '/hooks/camera',
     name: 'HookCamera',
@@ -326,5 +365,3 @@ const routeModuleList: Array<RouteRecordRaw> = [
     component: () => import('@/views/hooks/permission/index.vue'),
   },
 ];
-
-export default routeModuleList;

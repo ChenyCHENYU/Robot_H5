@@ -1,400 +1,240 @@
 <template>
-  <VanForm
-    ref="formRef"
-    class="c-form"
-    :show-error="showError"
-    :scroll-to-error="scrollToError"
-    @submit="handleSubmit"
-  >
-    <template v-for="field in visibleFields" :key="field.key">
-      <!-- ── Switch 类型 ── -->
-      <VanField
-        v-if="field.type === 'switch'"
-        :name="field.key"
-        :label="field.label"
-        :label-width="labelWidth"
-        :class="['c-form__field', field.fieldClass]"
-        :rules="buildRules(field)"
-        :disabled="field.disabled"
-        :center="true"
-      >
-        <template v-if="field.prefixIcon" #left-icon>
-          <i :class="[field.prefixIcon, 'c-form__prefix-icon']" />
-        </template>
-        <template #input>
-          <VanSwitch v-model="innerValues[field.key]" size="22px" />
-        </template>
-      </VanField>
-
-      <!-- ── Checkbox 类型 ── -->
-      <VanField
-        v-else-if="field.type === 'checkbox'"
-        :name="field.key"
-        :label="field.label"
-        :label-width="labelWidth"
-        :class="['c-form__field', field.fieldClass]"
-        :rules="buildRules(field)"
-        :disabled="field.disabled"
-      >
-        <template v-if="field.prefixIcon" #left-icon>
-          <i :class="[field.prefixIcon, 'c-form__prefix-icon']" />
-        </template>
-        <template #input>
-          <VanCheckboxGroup
-            v-model="innerValues[field.key]"
-            direction="horizontal"
-          >
-            <VanCheckbox
-              v-for="opt in field.options"
-              :key="opt.value"
-              :name="opt.value"
-              shape="square"
-              class="c-form__checkbox"
-            >
-              {{ opt.text }}
-            </VanCheckbox>
-          </VanCheckboxGroup>
-        </template>
-      </VanField>
-
-      <!-- ── Radio 类型 ── -->
-      <VanField
-        v-else-if="field.type === 'radio'"
-        :name="field.key"
-        :label="field.label"
-        :label-width="labelWidth"
-        :class="['c-form__field', field.fieldClass]"
-        :rules="buildRules(field)"
-        :disabled="field.disabled"
-      >
-        <template v-if="field.prefixIcon" #left-icon>
-          <i :class="[field.prefixIcon, 'c-form__prefix-icon']" />
-        </template>
-        <template #input>
-          <VanRadioGroup
-            v-model="innerValues[field.key]"
-            direction="horizontal"
-          >
-            <VanRadio
-              v-for="opt in field.options"
-              :key="opt.value"
-              :name="opt.value"
-              class="c-form__radio"
-            >
-              {{ opt.text }}
-            </VanRadio>
-          </VanRadioGroup>
-        </template>
-      </VanField>
-
-      <!-- ── Select 类型（弹出 Picker）── -->
-      <template v-else-if="field.type === 'select'">
+    <VanForm
+        ref="formRef"
+        class="c-form"
+        :show-error="showError"
+        :scroll-to-error="scrollToError"
+        @submit="emit('submit', getValues())"
+        @failed="showToast({ message: '请检查表单填写', position: 'top' })"
+    >
         <VanField
-          :name="field.key"
-          :label="field.label"
-          :label-width="labelWidth"
-          :class="['c-form__field', field.fieldClass]"
-          :model-value="getSelectDisplayText(field)"
-          :placeholder="field.placeholder || `请选择${field.label}`"
-          :rules="buildRules(field)"
-          :disabled="field.disabled"
-          :readonly="true"
-          :input-align="inputAlign"
-          :center="true"
-          is-link
-          @click="openPicker(field)"
+            v-for="field in visibleFields" :key="field.key"
+            v-bind="fieldProps(field)"
+            @click="openPicker(field)"
         >
-          <template v-if="field.prefixIcon" #left-icon>
-            <i :class="[field.prefixIcon, 'c-form__prefix-icon']" />
-          </template>
+            <template v-if="field.prefixIcon" #left-icon>
+                <i :class="[field.prefixIcon, 'c-form__prefix-icon']" />
+            </template>
+            <template v-if="field.extra" #extra>
+                <span class="c-form__extra">{{ field.extra }}</span>
+            </template>
+            <template v-if="usesChoiceControl(field.type) || field.type === 'select'" #input>
+                <VanSwitch
+                    v-if="field.type === 'switch'" :model-value="values[field.key]" size="22"
+                    :disabled="field.disabled || field.readonly"
+                    @update:model-value="value => setValue(field.key, value)"
+                />
+                <VanCheckboxGroup
+                    v-else-if="field.type === 'checkbox'" :model-value="values[field.key]" direction="horizontal"
+                    :disabled="field.disabled || field.readonly"
+                    @update:model-value="value => setValue(field.key, value)"
+                >
+                    <VanCheckbox
+                        v-for="option in field.options" :key="option.value" :name="option.value"
+                        shape="square" class="c-form__checkbox"
+                    >
+                        {{ option.text }}
+                    </VanCheckbox>
+                </VanCheckboxGroup>
+                <VanRadioGroup
+                    v-else-if="field.type === 'radio'" :model-value="values[field.key]" direction="horizontal"
+                    :disabled="field.disabled || field.readonly"
+                    @update:model-value="value => setValue(field.key, value)"
+                >
+                    <VanRadio
+                        v-for="option in field.options" :key="option.value" :name="option.value"
+                        class="c-form__radio"
+                    >
+                        {{ option.text }}
+                    </VanRadio>
+                </VanRadioGroup>
+                <span v-else :class="{ 'c-form__placeholder': !optionText(field) }">
+                    {{ optionText(field) || field.placeholder || `请选择${field.label}` }}
+                </span>
+            </template>
         </VanField>
 
         <VanPopup
-          v-model:show="pickerVisible[field.key]"
-          position="bottom"
-          round
-          :style="{ paddingBottom: 'env(safe-area-inset-bottom)' }"
+            :show="!!activePicker" position="bottom" round
+            :style="{ paddingBottom: 'env(safe-area-inset-bottom)' }"
+            @update:show="show => { if (!show) activePicker = undefined; }"
         >
-          <VanPicker
-            :title="field.label"
-            :columns="field.options as any[]"
-            @confirm="(val) => onPickerConfirm(field, val as any)"
-            @cancel="onPickerCancel(field.key)"
-          />
+            <VanPicker
+                v-if="activePicker" v-model="pickerValues" :title="activePicker.label"
+                :columns="activePicker.options ?? []"
+                @confirm="onPickerConfirm" @cancel="activePicker = undefined"
+            />
         </VanPopup>
-      </template>
 
-      <!-- ── Textarea 类型 ── -->
-      <VanField
-        v-else-if="field.type === 'textarea'"
-        v-model="innerValues[field.key]"
-        :name="field.key"
-        :label="field.label"
-        :label-width="labelWidth"
-        :class="['c-form__field', 'c-form__field--textarea', field.fieldClass]"
-        :placeholder="field.placeholder || `请输入${field.label}`"
-        :rules="buildRules(field)"
-        :disabled="field.disabled"
-        :readonly="field.readonly"
-        :maxlength="field.maxlength"
-        :show-word-limit="field.showWordLimit"
-        :rows="field.rows || 3"
-        type="textarea"
-        autosize
-      >
-        <template v-if="field.prefixIcon" #left-icon>
-          <i :class="[field.prefixIcon, 'c-form__prefix-icon']" />
-        </template>
-      </VanField>
-
-      <!-- ── 普通输入（text / password / number / digit）── -->
-      <VanField
-        v-else
-        v-model="innerValues[field.key]"
-        :name="field.key"
-        :label="field.label"
-        :label-width="labelWidth"
-        :class="['c-form__field', field.fieldClass]"
-        :placeholder="field.placeholder || `请输入${field.label}`"
-        :rules="buildRules(field)"
-        :type="(field.type as any) || 'text'"
-        :disabled="field.disabled"
-        :readonly="field.readonly"
-        :maxlength="field.maxlength"
-        :show-word-limit="field.showWordLimit"
-        :input-align="inputAlign"
-        :center="true"
-        clearable
-      >
-        <template v-if="field.prefixIcon" #left-icon>
-          <i :class="[field.prefixIcon, 'c-form__prefix-icon']" />
-        </template>
-        <template v-if="field.extra" #extra>
-          <span class="c-form__extra">{{ field.extra }}</span>
-        </template>
-      </VanField>
-    </template>
-
-    <!-- ── 操作按钮 ── -->
-    <div v-if="showActions" class="c-form__actions">
-      <VanButton
-        v-if="resetText"
-        class="c-form__btn c-form__btn--reset"
-        block
-        plain
-        @click="resetFields"
-      >
-        {{ resetText }}
-      </VanButton>
-      <VanButton
-        class="c-form__btn c-form__btn--submit"
-        type="primary"
-        block
-        native-type="submit"
-        :loading="loading"
-        :loading-text="submitText"
-      >
-        {{ submitText }}
-      </VanButton>
-    </div>
-  </VanForm>
+        <div v-if="showActions" class="c-form__actions">
+            <VanButton v-if="resetText" class="c-form__btn c-form__btn--reset" block plain @click="resetFields">
+                {{ resetText }}
+            </VanButton>
+            <VanButton
+                class="c-form__btn c-form__btn--submit" type="primary" block native-type="submit"
+                :loading="loading" :loading-text="submitText"
+            >
+                {{ submitText }}
+            </VanButton>
+        </div>
+    </VanForm>
 </template>
 
 <script setup lang="ts">
-/**
- * C_Form — 移动端配置驱动表单组件
- *
- * 设计目标：
- *  1. 配置驱动：通过 fields 数组描述字段，不写模板，只改数据
- *  2. 内置验证：每个字段支持 required / rules / validator 三种验证方式
- *  3. 双向绑定：v-model:values 获取/设置表单数据
- *  4. 多类型支持：text / password / number / textarea / select / switch / checkbox / radio
- *  5. 暴露 validate / resetValidation / resetFields 给父组件
- */
-import './index.scss';
-import { type FormInstance, showToast } from 'vant';
-import type {
-  FormField,
-  FormValues,
-  CFormInstance,
-  SelectOption,
-} from '#/Form/type';
+    import './index.scss';
+    import { showToast, type FieldRule, type FieldType, type FieldValidateError, type FormInstance, type PickerConfirmEventParams } from 'vant';
+    import type { CFormInstance, FormField, FormFieldType, FormValues } from '#/Form/type';
 
-defineOptions({ name: 'C_Form' });
+    defineOptions({ name: 'C_Form' });
 
-// ── Props / Emits ────────────────────────────────────────
-
-const props = withDefaults(
-  defineProps<{
-    /** 表单数据（v-model:values） */
-    values?: FormValues;
-    /** 字段配置数组 */
-    fields: FormField[];
-    /** 提交按钮文案 */
-    submitText?: string;
-    /** 重置按钮文案（空字符串则不显示） */
-    resetText?: string;
-    /** 提交加载状态 */
-    loading?: boolean;
-    /** 是否显示操作按钮区域 */
-    showActions?: boolean;
-    /** label 宽度 */
-    labelWidth?: string;
-    /** 输入对齐方式 */
-    inputAlign?: 'left' | 'center' | 'right';
-    /** 是否在单元格下方显示验证信息 */
-    showError?: boolean;
-    /** 是否滚动到第一个错误字段 */
-    scrollToError?: boolean;
-  }>(),
-  {
-    values: () => ({}),
-    submitText: '提 交',
-    resetText: '',
-    loading: false,
-    showActions: true,
-    labelWidth: '6em',
-    inputAlign: 'right',
-    showError: false,
-    scrollToError: true,
-  },
-);
-
-const emit = defineEmits<{
-  'update:values': [values: FormValues];
-  submit: [values: FormValues];
-  reset: [];
-}>();
-
-// ── 内部状态 ─────────────────────────────────────────────
-
-const formRef = ref<FormInstance>();
-// Picker 显示状态 key → boolean
-const pickerVisible = reactive<Record<string, boolean>>({});
-
-/** 内部可写副本（不直接修改 prop） */
-const innerValues = reactive<FormValues>({ ...props.values });
-
-watch(
-  () => props.values,
-  (val) => Object.assign(innerValues, val),
-  { deep: true },
-);
-
-// 向上同步
-watch(innerValues, (val) => emit('update:values', { ...val }), { deep: true });
-
-// ── 计算属性 ─────────────────────────────────────────────
-
-/** 过滤掉隐藏字段 */
-const visibleFields = computed(() =>
-  props.fields.filter((f) => {
-    const v = f.visible;
-    if (v === undefined || v === true) return true;
-    if (v === false) return false;
-    return v(innerValues);
-  }),
-);
-
-/** 构造字段的 van-field rules */
-const buildRules = (field: FormField) => {
-  const rules: any[] = [];
-  if (field.required) {
-    rules.push({
-      required: true,
-      message: field.placeholder
-        ? `请${field.type === 'select' ? '选择' : '输入'}${field.label}`
-        : `${field.label}不能为空`,
-      trigger: 'onBlur',
+    const props = withDefaults(defineProps<{
+        fields: FormField[];
+        submitText?: string;
+        resetText?: string;
+        loading?: boolean;
+        showActions?: boolean;
+        labelWidth?: string;
+        inputAlign?: 'left' | 'center' | 'right';
+        showError?: boolean;
+        scrollToError?: boolean;
+    }>(), {
+        submitText: '提 交',
+        resetText: '',
+        loading: false,
+        showActions: true,
+        labelWidth: '6em',
+        inputAlign: 'right',
+        showError: false,
+        scrollToError: true,
     });
-  }
-  if (field.rules) {
-    rules.push(
-      ...field.rules.map((r) => ({
-        ...r,
-        trigger: r.trigger ?? 'onBlur',
-      })),
-    );
-  }
-  return rules;
-};
+    const values = defineModel<FormValues>('values', { default: () => ({}) });
+    const emit = defineEmits<{ submit: [values: FormValues]; reset: [] }>();
+    const formRef = ref<FormInstance>();
+    const visibleFields = computed(() => props.fields.filter(({ visible }) =>
+        typeof visible === 'function' ? visible(values.value) : visible !== false,
+    ));
 
-/** 获取 select 字段当前显示文本 */
-const getSelectDisplayText = (field: FormField): string => {
-  const val = innerValues[field.key];
-  if (val === undefined || val === null || val === '') return '';
-  const opt = field.options?.find((o) => o.value === val);
-  return opt?.text ?? String(val);
-};
-
-// ── Picker 处理 ────────────────────────────────────────
-
-const openPicker = (field: FormField) => {
-  if (field.disabled || field.readonly) return;
-  pickerVisible[field.key] = true;
-};
-
-const onPickerConfirm = (
-  field: FormField,
-  { selectedOptions }: { selectedOptions: SelectOption[] },
-) => {
-  const selected = selectedOptions[0];
-  if (selected) {
-    innerValues[field.key] = selected.value;
-  }
-  pickerVisible[field.key] = false;
-};
-
-const onPickerCancel = (key: string) => {
-  pickerVisible[key] = false;
-};
-
-// ── 暴露方法 ─────────────────────────────────────────────
-
-const validate = async () => {
-  try {
-    await formRef.value?.validate();
-  } catch (err: any) {
-    if (props.scrollToError) {
-      formRef.value?.scrollToField(err?.[0]?.name ?? '');
+    function setValue(key: string, value: unknown) {
+        values.value = { ...values.value, [key]: value };
     }
-    throw err;
-  }
-};
 
-const resetValidation = () => formRef.value?.resetValidation();
-
-const resetFields = () => {
-  props.fields.forEach((f) => {
-    if (f.type === 'switch') {
-      innerValues[f.key] = false;
-    } else if (f.type === 'checkbox') {
-      innerValues[f.key] = [];
-    } else {
-      innerValues[f.key] = '';
+    function usesChoiceControl(type?: FormFieldType): type is 'checkbox' | 'radio' | 'switch' {
+        return type === 'checkbox' || type === 'radio' || type === 'switch';
     }
-  });
-  resetValidation();
-  emit('reset');
-};
 
-const getValues = () => ({ ...innerValues });
+    function inputProps(field: FormField) {
+        if (usesChoiceControl(field.type)) return { center: field.type === 'switch' };
+        const modelValue = values.value[field.key];
+        if (field.type === 'select') {
+            return { modelValue, readonly: true, isLink: true, center: true, inputAlign: props.inputAlign };
+        }
+        const type: FieldType = field.type ?? 'text';
+        const textarea = type === 'textarea';
+        return {
+            modelValue,
+            'onUpdate:modelValue': (value: unknown) => setValue(field.key, value),
+            type,
+            center: !textarea,
+            placeholder: field.placeholder || `请输入${field.label}`,
+            inputAlign: textarea ? undefined : props.inputAlign,
+            maxlength: field.maxlength,
+            showWordLimit: field.showWordLimit,
+            rows: textarea ? field.rows || 3 : undefined,
+            autosize: textarea,
+            clearable: !textarea,
+        };
+    }
 
-defineExpose<CFormInstance>({
-  validate,
-  resetValidation,
-  resetFields,
-  getValues,
-});
+    function fieldProps(field: FormField) {
+        return {
+            name: field.key,
+            label: field.label,
+            labelWidth: props.labelWidth,
+            class: ['c-form__field', field.type === 'textarea' && 'c-form__field--textarea', field.fieldClass],
+            rules: rulesFor(field),
+            disabled: field.disabled,
+            readonly: field.readonly,
+            ...inputProps(field),
+        };
+    }
 
-// ── 提交 ─────────────────────────────────────────────────
+    function rulesFor(field: FormField): FieldRule[] {
+        const rules: FieldRule[] = [];
+        if (field.required) rules.push({ required: true, message: requiredMessage(field), trigger: 'onBlur' });
+        for (const rule of field.rules ?? []) {
+            const { validator, min, max, ...settings } = rule;
+            const trigger = settings.trigger ?? 'onBlur';
+            rules.push({ ...settings, trigger, validator: validator && (value => validator(value, rule)) });
+            if (min === undefined && max === undefined) continue;
+            rules.push({
+                trigger,
+                validateEmpty: false,
+                message: settings.message ?? `${field.label}超出允许范围`,
+                validator(value) {
+                    const measured = ruleMeasure(value, field.type);
+                    return Number.isFinite(measured) && measured >= (min ?? -Infinity) && measured <= (max ?? Infinity);
+                },
+            });
+        }
+        return rules;
+    }
 
-const handleSubmit = async () => {
-  try {
-    await validate();
-    emit('submit', { ...innerValues });
-  } catch {
-    showToast({ message: '请检查表单填写', position: 'top' });
-  }
-};
+    function requiredMessage(field: FormField): string {
+        if (!field.placeholder) return `${field.label}不能为空`;
+        const action = field.type === 'select' ? '选择' : '输入';
+        return `请${action}${field.label}`;
+    }
+
+    function ruleMeasure(value: unknown, type?: FormFieldType): number {
+        if (typeof value === 'number') return value;
+        if (type === 'number' || type === 'digit') return Number(value);
+        if (typeof value === 'string' || Array.isArray(value)) return value.length;
+        return NaN;
+    }
+
+    const activePicker = ref<FormField>();
+    const pickerValues = ref<(string | number)[]>([]);
+
+    function optionText(field: FormField): string {
+        const value = values.value[field.key];
+        return field.options?.find(option => option.value === value)?.text ?? String(value ?? '');
+    }
+
+    function openPicker(field: FormField) {
+        if (field.type !== 'select' || field.disabled || field.readonly) return;
+        const selected = field.options?.find(option => option.value === values.value[field.key]);
+        pickerValues.value = selected ? [selected.value] : [];
+        activePicker.value = field;
+    }
+
+    function onPickerConfirm({ selectedOptions }: PickerConfirmEventParams) {
+        const selected = selectedOptions[0];
+        if (activePicker.value && selected?.value !== undefined) setValue(activePicker.value.key, selected.value);
+        activePicker.value = undefined;
+    }
+
+    async function validate() {
+        try { await formRef.value?.validate(); }
+        catch (error) {
+            const name = Array.isArray(error) ? (error[0] as FieldValidateError | undefined)?.name : undefined;
+            if (props.scrollToError && name) formRef.value?.scrollToField(name);
+            throw error;
+        }
+    }
+
+    const getValues = () => ({ ...values.value });
+    const resetValidation = () => formRef.value?.resetValidation();
+    function resetFields() {
+        const resetValues = getValues();
+        for (const field of props.fields) {
+            if (field.type === 'switch') resetValues[field.key] = false;
+            else if (field.type === 'checkbox') resetValues[field.key] = [];
+            else resetValues[field.key] = '';
+        }
+        values.value = resetValues;
+        resetValidation();
+        emit('reset');
+    }
+
+    defineExpose<CFormInstance>({ validate, resetValidation, resetFields, getValues });
 </script>

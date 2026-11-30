@@ -1,7 +1,7 @@
 <template>
     <div class="customer-detail">
         <C_NavBar title="客户档案详情" />
-        <VanLoading v-if="loading" class="customer-detail__loading">加载中…</VanLoading>
+        <VanLoading v-if="status === 'loading'" class="customer-detail__loading">加载中…</VanLoading>
         <VanEmpty v-else-if="!customer" description="客户不存在或加载失败">
             <VanButton size="small" type="primary" @click="load">重试</VanButton>
         </VanEmpty>
@@ -35,7 +35,7 @@
                     <span class="customer-detail__info-time">{{ customer.lastFollowTime }}</span>
                 </div>
             </div>
-            <div class="customer-detail__header-actions">
+            <div v-if="hasPermission('customer:edit')" class="customer-detail__header-actions">
                 <VanButton
                     v-if="customer.conversionStatus === 'unconverted'"
                     size="small"
@@ -118,37 +118,32 @@
 <script setup lang="ts">
     import './detail.scss';
     import { showToast } from 'vant';
-    import { getCustomerDetail, updateCustomer } from '@/api/customer';
-    import {
-        STATUS_MAP,
-        CATEGORY_MAP,
-        type Customer,
-    } from './data';
+    import { updateCustomer } from '@/api/customer';
+    import { usePermission } from '@/hooks/usePermission';
+    import { STATUS_MAP, CATEGORY_MAP } from './data';
+    import { useCustomerRecord } from './useCustomerRecord';
 
     defineOptions({ name: 'CustomerDetail' });
 
-    const route = useRoute();
     const router = useRouter();
-
-    const customer = ref<Customer>();
-    const loading = ref(false);
+    const { hasPermission } = usePermission();
+    const { customer, status, load, recoverAccess } = useCustomerRecord();
     const saving = ref(false);
-    async function load() {
-        loading.value = true;
-        try { customer.value = await getCustomerDetail(Number(route.query.id)); }
-        catch { customer.value = undefined; }
-        finally { loading.value = false; }
-    }
-    watch(() => route.query.id, load, { immediate: true });
 
     const statusInfo = (val: string) => STATUS_MAP[val as keyof typeof STATUS_MAP] ?? { text: val, type: 'default' as const };
     const categoryInfo = (val: string) => CATEGORY_MAP[val] ?? { text: val, type: 'primary' as const };
 
     async function update(action: 'convert' | 'public') {
-        if (!customer.value || saving.value) return;
+        const record = customer.value;
+        if (!record || saving.value) return;
+        const origin = router.currentRoute.value;
         saving.value = true;
-        try { customer.value = await updateCustomer(customer.value.id, { action }); showToast('客户状态已更新'); }
-        catch { /* 请求层反馈 */ }
+        try {
+            const updated = await updateCustomer(record.id, { action });
+            if (router.currentRoute.value !== origin || customer.value !== record) return;
+            customer.value = updated;
+            showToast('客户状态已更新');
+        } catch (error) { recoverAccess(error, origin); }
         finally { saving.value = false; }
     }
     const onConvert = () => update('convert');

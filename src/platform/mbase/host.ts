@@ -1,9 +1,10 @@
 import { detectMbaseHost, type MbaseHostType } from '@robot-h5/core/bridge';
+import { appProfile } from '@/config/app-profile';
 
 export type MbaseHost = MbaseHostType | null;
 
 export function getMbaseHost(): MbaseHost {
-    if (typeof window === 'undefined' || import.meta.env.VITE_APP_MODE !== 'integrated') return null;
+    if (typeof window === 'undefined' || appProfile.mode !== 'integrated') return null;
     // Core 在首次识别后缓存结果，不受认证层清理 from/portal_token 影响。
     return detectMbaseHost();
 }

@@ -2,22 +2,20 @@
     <div class="c-table-demo">
         <C_NavBar title="表格组件" />
         <C_Table
+            ref="table"
             :columns="columns"
             :data="tableData"
             :total="total"
-            :loading="loading"
-            :finished="finished"
+            :load-page="loadPage"
             :operations="operations"
             empty-text="暂无用户数据"
-            @load="onLoad"
-            @refresh="onRefresh"
         />
     </div>
 </template>
 
 <script setup lang="ts">
     import './index.scss';
-    import type { TableColumn, TableOperation } from '#/Table/type';
+    import type { CTableInstance, TableColumn, TableOperation } from '#/Table/type';
 
     defineOptions({ name: 'CTableDemo' });
 
@@ -101,37 +99,20 @@
         status: [1, 1, 0, 2][i % 4],
     }));
 
-    const PAGE_SIZE = 10;
+    const table = ref<CTableInstance>();
     const tableData = ref<UserRow[]>([]);
-    const total = ref(MOCK_POOL.length);
-    const loading = ref(false);
-    const finished = ref(false);
+    const total = MOCK_POOL.length;
 
-    const loadPage = async (page: number) => {
-        loading.value = true;
+    const loadPage = async (page: number, pageSize: number) => {
         await new Promise((r) => setTimeout(r, 700));
-        const slice = MOCK_POOL.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+        const slice = MOCK_POOL.slice((page - 1) * pageSize, page * pageSize);
         if (page === 1) {
             tableData.value = slice;
         } else {
             tableData.value.push(...slice);
         }
-        if (tableData.value.length >= MOCK_POOL.length) {
-            finished.value = true;
-        }
-        loading.value = false;
-    };
-
-    const onLoad = async (pageNo: number) => {
-        await loadPage(pageNo);
-    };
-
-    const onRefresh = async () => {
-        finished.value = false;
-        await loadPage(1);
-        loading.value = false;
     };
 
     // 首次加载
-    onMounted(() => onLoad(1));
+    onMounted(() => table.value?.refresh());
 </script>

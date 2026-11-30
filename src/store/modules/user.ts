@@ -1,20 +1,14 @@
 import { acceptHMRUpdate, defineStore, type StateTree } from 'pinia';
 import { store } from '@/store';
-import { doLogout, getUserInfo, login, updateUserProfile } from '@/api/user';
-import { PageEnum } from '@/enums/pageEnum';
-import router from '@/router';
 import { encryptAES, decryptAES } from '@miracle-web/utils';
 import { useEnv } from '@/hooks/useEnv';
 import { usePermissionStoreWidthOut } from './permission';
 import { useRouteStoreWidthOut } from './route';
-import {
-    clearPortalSource,
-    isIntegratedMode,
-    isFromPortal,
-    notifyPortalUserLogout,
-} from '@/utils/auth';
+import { clearPortalSource } from '@/utils/auth';
+import { appProfile } from '@/config/app-profile';
+import { appStorageKey, invalidateSessionRequests } from '@/utils/auth/session';
 
-import type { UserInfo, LoginParams, UserProfile } from '#/User/type';
+import type { UserInfo } from '#/User/type';
 interface IUserState {
     token?: string;
     // 集成模式下从 mbase 透传的公司 ID（后端权限校验必需）
@@ -28,9 +22,39 @@ interface IUserState {
         endpoint?: string;
     } | null;
     userInfo: UserInfo;
+    runtimeError: {
+        kind: 'auth' | 'company' | 'permissions' | 'unavailable';
+        code: string;
+        message: string;
+    } | null;
 }
 
 const { isProdMode } = useEnv();
+const sessionStorageKey = appStorageKey('CURRENT-USER');
+const sessionStorageBackend = appProfile.auth === 'host' ? window.sessionStorage : window.localStorage;
+
+function decodeSession(value: string): StateTree {
+    try {
+        const parsed = JSON.parse(value);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    }
+    catch {
+        try {
+            const parsed = JSON.parse(decryptAES(value));
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        }
+        catch { return {}; }
+    }
+}
+
+// 只迁移独立应用的旧会话；门户永远不继承旧全局 token 或旧公司的状态。
+if (appProfile.auth === 'local' && import.meta.env.VITE_GLOB_APP_ID === 'robot-h5' && !sessionStorageBackend.getItem(sessionStorageKey)) {
+    const legacy = window.localStorage.getItem('CURRENT-USER');
+    if (legacy) {
+        const previous = decodeSession(legacy);
+        sessionStorageBackend.setItem(sessionStorageKey, JSON.stringify({ token: previous.token || '', userInfo: previous.userInfo }));
+    }
+}
 
 const createEmptyUserInfo = (): UserInfo => ({
     userId: '',
@@ -50,6 +74,7 @@ export const useUserStore = defineStore('app-user-store', {
         companyName: '',
         companyContextStatus: 'idle',
         companyContextError: null,
+        runtimeError: null,
     }),
     getters: {
         getUserInfo: state => state.userInfo,
@@ -59,12 +84,19 @@ export const useUserStore = defineStore('app-user-store', {
     },
     actions: {
         setToken(token: string) {
+            if (this.token !== (token || '')) invalidateSessionRequests();
             this.token = token || '';
         },
         setCompanyId(companyId: string) {
-            this.companyId = companyId || '';
+            this.setCompanyContext(companyId);
         },
         setCompanyContext(companyId: string, companyName = '') {
+            if (this.companyId !== (companyId || '')) {
+                invalidateSessionRequests();
+                usePermissionStoreWidthOut().resetPermissions();
+                this.companyContextStatus = 'idle';
+                this.companyContextError = null;
+            }
             this.companyId = companyId || '';
             this.companyName = companyName || '';
         },
@@ -78,87 +110,33 @@ export const useUserStore = defineStore('app-user-store', {
         setUserInfo(info: UserInfo) {
             this.userInfo = info;
         },
-        async UpdateProfile(profile: UserProfile) {
-            const info = await updateUserProfile(profile);
-            this.setUserInfo(info);
-            return info;
+        setRuntimeError(error: IUserState['runtimeError']) {
+            this.runtimeError = error;
         },
         clearLocalSession() {
-            this.setToken('');
-            this.setCompanyContext('', '');
-            this.setCompanyContextStatus('idle');
-            this.setUserInfo(createEmptyUserInfo());
+            invalidateSessionRequests();
+            this.$patch({
+                token: '', companyId: '', companyName: '', companyContextStatus: 'idle',
+                companyContextError: null, runtimeError: null, userInfo: createEmptyUserInfo(),
+            });
             usePermissionStoreWidthOut().resetPermissions();
             useRouteStoreWidthOut().setKeepAliveComponents([]);
             clearPortalSource();
         },
 
-        async Login(params: LoginParams) {
-            try {
-                const data = await login(params);
-                if (data.token) {
-                    this.setToken(data.token);
-                    await this.GetUserInfo();
-                    // 登录后加载菜单权限
-                    const permissionStore = usePermissionStoreWidthOut();
-                    await permissionStore.loadPermissions();
-                    return Promise.resolve(data.token);
-                }
-            } catch (error) {
-                return Promise.reject(error);
-            }
-        },
-
-        async GetUserInfo() {
-            try {
-                const data = await getUserInfo();
-                this.setUserInfo(data);
-                return Promise.resolve(data);
-            } catch (error) {
-                return Promise.reject(error);
-            }
-        },
-
-        async Logout() {
-            // 集成模式：用户主动退出时通知基座执行完整退出流程
-            // （避免子应用退出后基座会话残留），由基座统一跳登录页
-            if (isIntegratedMode() && isFromPortal()) {
-                try {
-                    await notifyPortalUserLogout();
-                    // 基座负责退出和跳转；子应用仍须清理自身持久化状态，
-                    // 避免 WebView 被复用或下次换号进入时短暂展示旧用户。
-                    this.clearLocalSession();
-                    return;
-                } catch {
-                    // 宿主通信失败才执行本地退出兜底，避免成功通知后继续刷新 iframe。
-                }
-            }
-            if (this.getToken) {
-                try {
-                    await doLogout();
-                } catch {
-                    console.error('注销Token失败');
-                }
-            }
-            this.clearLocalSession();
-            await router.replace(PageEnum.BASE_LOGIN);
-        },
     },
     // 开启数据缓存
     persist: {
-        key: 'CURRENT-USER',
-        storage: window.localStorage,
+        key: sessionStorageKey,
+        storage: sessionStorageBackend,
+        pick: ['token', 'companyId', 'companyName', 'userInfo'],
         serializer: {
             serialize: isProdMode()
                 ? (value: StateTree) => {
                       return encryptAES(value);
                   }
                 : JSON.stringify,
-            deserialize: isProdMode()
-                ? (value: string) => {
-                      return JSON.parse(decryptAES(value));
-                  }
-                : JSON.parse,
+            deserialize: decodeSession,
         },
     },
 });

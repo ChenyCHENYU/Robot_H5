@@ -1,19 +1,18 @@
 import type { RouteRecordRaw } from 'vue-router';
 import { PageEnum } from '@/enums/pageEnum';
-
-const Layout = () => import('@/layout/index.vue');
+import { appProfile } from '@/config/app-profile';
 
 export const RootRoute: RouteRecordRaw = {
     path: '/',
     name: 'Root',
-    redirect: PageEnum.BASE_HOME,
+    redirect: appProfile.home,
     meta: {
         title: 'Root',
     },
 };
 
 export const LoginRoute: RouteRecordRaw = {
-    path: '/login',
+    path: PageEnum.BASE_LOGIN,
     name: 'Login',
     component: () => import('@/views/login/index.vue'),
     meta: {
@@ -27,7 +26,7 @@ export const PortalContextErrorRoute: RouteRecordRaw = {
     name: 'PortalContextError',
     component: () => import('@/views/portal-context-error/index.vue'),
     meta: {
-        title: '公司上下文异常',
+        title: '无法继续访问',
         mbaseRoot: true,
     },
 };
@@ -35,18 +34,9 @@ export const PortalContextErrorRoute: RouteRecordRaw = {
 export const ErrorPageRoute: RouteRecordRaw = {
     path: '/:path(.*)*',
     name: PageEnum.ERROR_PAGE_NAME,
-    component: Layout,
+    alias: '/404',
+    component: () => import('@/views/exception/index.vue'),
     meta: {
-        title: 'ErrorPage',
+        title: '页面不存在',
     },
-    children: [
-        {
-            path: '/:path(.*)*',
-            name: 'ErrorPageSon',
-            component: () => import('@/views/exception/index.vue'),
-            meta: {
-                title: 'ErrorPage',
-            },
-        },
-    ],
 };

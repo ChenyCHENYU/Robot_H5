@@ -37,7 +37,7 @@
     "build:test": "node scripts/build.mjs --env sit --legacy build:test",
     "build:uat": "node scripts/build.mjs --env uat --legacy build:uat",
     "build:prod": "node scripts/build.mjs --env production --legacy build:prod",
-    "build:integrated": "node scripts/build.mjs --env production --legacy build:integrated",
+    "build:integrated": "node scripts/build.mjs --env production --profile integrated --legacy build:integrated",
     "build:vercel": "node scripts/build.mjs --env vercel --legacy build:vercel",
     "preview": "pnpm run build && vite preview --port 5050",
     "preview:dist": "vite preview",
@@ -51,6 +51,7 @@
     "release": "echo 'Use release-please PR workflow instead'",
     "lint:check": "eslint .",
     "test:e2e": "playwright test",
+    "test:setup": "node scripts/verify-setup.mjs",
     "test:assets": "node scripts/verify-assets.mjs"
   },
   "dependencies": {

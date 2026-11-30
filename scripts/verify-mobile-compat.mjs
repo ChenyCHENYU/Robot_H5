@@ -4,6 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getViteEnvironmentValues } from './build-environment.mjs';
+import { resolveAppProfile } from '../build/app-profiles.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(root, file), 'utf8');
@@ -19,9 +20,6 @@ const [
   mbaseEntrySource,
   h5ConfigSource,
   navBarSource,
-  menuSource,
-  routerGuardSource,
-  userStoreSource,
   companyContextSource,
   permissionApiSource,
   baseRouterSource,
@@ -38,9 +36,6 @@ const [
   read('src/platform/mbase/index.ts'),
   read('src/h5.config.ts'),
   read('src/components/C_NavBar/index.vue'),
-  read('src/router/menu.ts'),
-  read('src/router/router-guards.ts'),
-  read('src/store/modules/user.ts'),
   read('src/platform/mbase/company-context.ts'),
   read('src/api/permission.ts'),
   read('src/router/base.ts'),
@@ -63,7 +58,7 @@ assert.doesNotMatch(htmlSource, /uni\.webview/);
 assert.ok(existsSync(path.join(root, 'public/vendor/uni.webview.1.5.8.js')));
 
 assert.match(hostSource, /detectMbaseHost/);
-assert.match(hostSource, /VITE_APP_MODE !== 'integrated'/);
+assert.match(hostSource, /appProfile\.mode !== 'integrated'/);
 assert.match(mbaseEntrySource, /@robot-h5\/core\/bridge/);
 assert.match(h5ConfigSource, /mbase:\s*\{/);
 assert.match(h5ConfigSource, /VITE_MBASE_ORIGIN/);
@@ -73,34 +68,24 @@ assert.match(navigationSource, /@robot-h5\/core\/bridge/);
 assert.match(navigationSource, /navigation:state/);
 assert.match(navigationSource, /mbase:navigation-command/);
 assert.match(navBarSource, /v-if="!isMbaseHosted\(\)"/);
-assert.ok((menuSource.match(/mbaseRoot:\s*true/g) || []).length >= 5);
-assert.match(routerGuardSource, /if \(!isIntegratedMode\(\) \|\| !token\) return 'unavailable'/);
-assert.match(routerGuardSource, /userStore\.clearLocalSession\(\)/);
-assert.match(routerGuardSource, /await initializeMbaseCompanyContext/);
-assert.match(routerGuardSource, /PageEnum\.PORTAL_CONTEXT_ERROR/);
-assert.ok(
-  routerGuardSource.indexOf('await initializeMbaseCompanyContext') <
-    routerGuardSource.indexOf('await userStore.GetUserInfo'),
-  '公司上下文必须先于用户信息和权限请求完成初始化'
-);
-assert.match(userStoreSource, /await notifyPortalUserLogout\(\);[\s\S]*this\.clearLocalSession\(\)/);
-assert.match(userStoreSource, /setKeepAliveComponents\(\[\]\)/);
+assert.match(navBarSource, /v-else-if="\$slots\.right"[\s\S]*<slot name="right"/);
+// 会话与公司状态顺序由 host-contract、login-transition 和 session-contract 的行为用例验证。
 assert.match(companyContextSource, /\/hrms\/user\/changeCompany/);
 assert.match(companyContextSource, /withMbaseCompanyContext/);
 assert.match(companyContextSource, /getMbaseCompanyScopedKey/);
 assert.match(permissionApiSource, /withMbaseCompanyContext/);
 assert.match(baseRouterSource, /PortalContextErrorRoute/);
-const productionValues = getViteEnvironmentValues('production');
+const productionValues = getViteEnvironmentValues('production', resolveAppProfile('production', 'integrated'));
 assert.equal(productionValues.VITE_APP_MODE, 'integrated');
 assert.equal(productionValues.VITE_MBASE_COMPANY_SYNC_MODE, 'server');
 assert.match(httpSource, /isIntegratedMode\(\) \? 'Bearer'/);
-assert.match(companyContextSource, /code !== 200 && code !== 2000/);
 assert.match(httpSource, /ResultEnum\.PLATFORM_SUCCESS/);
 assert.match(httpSource, /ResultEnum\.PLATFORM_TOKEN_EXPIRED/);
 assert.match(httpEnumSource, /PLATFORM_SUCCESS = 2000/);
 
 const distDirectory = path.join(root, 'dist');
-if (existsSync(distDirectory)) {
+const hasDist = existsSync(distDirectory);
+if (hasDist) {
   const cssFiles = [];
   const collectCss = async directory => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -139,4 +124,4 @@ assert.doesNotMatch(source, /postMessage\([^\n]*['"]\*['"]/);
 assert.ok(!existsSync(path.join(root, 'src/platform/mbase/transport.ts')));
 assert.ok(!existsSync(path.join(root, 'src/platform/mbase/capability.ts')));
 
-console.log('移动端兼容与 mbase 集成校验通过：PDA 样式、宿主识别、动态标题和单头部协议均已固化');
+console.log(`移动端兼容与 mbase 集成静态校验通过${hasDist ? '，已检查 dist 产物' : '，当前没有 dist 产物'}`);

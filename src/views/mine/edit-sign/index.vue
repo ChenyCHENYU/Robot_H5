@@ -33,24 +33,30 @@
     import './index.scss';
     import { showToast, type FormInstance } from 'vant';
     import { useUserStore } from '@/store/modules/user';
+    import { saveAccountProfile } from '@/utils/auth/account';
+    import { useRouteAccessRecovery } from '@/router/session-navigation';
 
     defineOptions({ name: 'EditSign' });
     const saving = ref(false);
     const router = useRouter();
+    const recoverAccess = useRouteAccessRecovery();
     const userStore = useUserStore();
     const { sign } = userStore.getUserInfo;
     const formRef = ref<FormInstance>();
     const formValue = reactive({ sign: sign ?? '' });
 
     const handleSave = async () => {
-        if (saving.value) return;
+        if (saving.value || !formRef.value) return;
+        const origin = router.currentRoute.value;
+        saving.value = true;
         try {
-            await formRef.value?.validate();
-            saving.value = true;
-            await userStore.UpdateProfile({ sign: formValue.sign });
+            await formRef.value.validate();
+            if (router.currentRoute.value !== origin) return;
+            await saveAccountProfile({ sign: formValue.sign });
+            if (router.currentRoute.value !== origin) return;
             showToast('签名已保存');
             await router.replace('/editInfo');
-        } catch { /* 失败保留表单 */ }
+        } catch (error) { recoverAccess(error, origin); }
         finally { saving.value = false; }
     };
 </script>

@@ -8,9 +8,9 @@
 
 ## 操作
 
-### 子页面路由 → `src/router/modules.ts`
+### 注册页面
 
-在 `routeModuleList` 数组末尾追加：
+在 `src/router/modules.mjs` 选择路由组。业务页面放入 `businessRoutes`，独立应用专用页面放入 `standaloneRoutes`，个人中心和演示页面分别放入 `accountRoutes` 和 `demoRoutes`。
 
 ```ts
 {
@@ -24,24 +24,9 @@
 },
 ```
 
-### TabBar 主页 → `src/router/menu.ts`
+### 配置首页和 Tab
 
-```ts
-{
-    path: '/customer',
-    name: 'Customer',
-    meta: {
-        title: '客户',
-        icon: 'ph:user-list-bold',
-        keepAlive: true,
-    },
-    component: () => import('@/views/customer/index.vue'),
-},
-```
-
-### 详情/表单子页面
-
-只注册在 `modules.ts`，不注册菜单。
+在 `build/app-profiles.json` 中设置所选预设的 `home` 和 `tabs`。Tab 页面可通过 `meta.icon` 提供默认图标。预设须启用相应路由组，修改后运行 `pnpm template:validate`。
 
 ## keepAlive 规则
 

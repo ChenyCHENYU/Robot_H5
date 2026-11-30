@@ -1,33 +1,36 @@
 import { acceptHMRUpdate, defineStore } from 'pinia';
-import { store } from '@/store';
-import { asyncLoadScript, removeScript } from '@/utils/script';
+import { showFailToast } from 'vant';
+import { createScriptLoader } from '@/utils/script';
 
-export interface IAppState {
-    openEruda: boolean;
-}
+const loadEruda = createScriptLoader(() => {
+    const { eruda } = window;
+    if (typeof eruda?.init === 'function' && typeof eruda.destroy === 'function') return eruda;
+});
+let activeEruda: Window['eruda'];
 
 export const useAppStore = defineStore('app-global-store', {
-    state: (): IAppState => ({
-        openEruda: false,
-    }),
-    getters: {
-        getOpenEruda(): boolean {
-            return this.openEruda;
-        },
-    },
+    state: () => ({ openEruda: false }),
     actions: {
-        setOpenEruda(openEruda: boolean) {
-            this.openEruda = openEruda;
-            if (openEruda) {
-                asyncLoadScript({ src: 'https://cdn.jsdelivr.net/npm/eruda', id: 'eruda' }).then(() => {
-                    window.eruda.init();
-                });
-            } else {
-                removeScript('eruda').then(() => {
-                    // 删除html根目录下所有的 #eruda 和 .__chobitsu-hide__
-                    const erudaDom = document.querySelectorAll('#eruda,.__chobitsu-hide__');
-                    erudaDom.forEach(item => item.remove());
-                });
+        async setOpenEruda(enabled: boolean) {
+            if (this.openEruda === enabled) return;
+            this.openEruda = enabled;
+            if (!enabled) {
+                const eruda = activeEruda;
+                activeEruda = undefined;
+                try { eruda?.destroy(); }
+                catch { showFailToast('调试工具关闭失败'); }
+                return;
+            }
+
+            try {
+                const eruda = await loadEruda('https://cdn.jsdelivr.net/npm/eruda');
+                if (!this.openEruda || activeEruda) return;
+                eruda.init();
+                activeEruda = eruda;
+            } catch {
+                if (!this.openEruda) return;
+                this.openEruda = false;
+                showFailToast('调试工具加载失败，请重试');
             }
         },
     },
@@ -35,9 +38,4 @@ export const useAppStore = defineStore('app-global-store', {
 
 if (import.meta.hot) {
     import.meta.hot.accept(acceptHMRUpdate(useAppStore, import.meta.hot));
-}
-
-// Need to be used outside the setup
-export function useAppStoreWidthOut() {
-    return useAppStore(store);
 }

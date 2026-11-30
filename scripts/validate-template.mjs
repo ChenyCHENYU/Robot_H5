@@ -63,13 +63,17 @@ async function main() {
     }
   }
   for (const feature of manifest.features ?? []) {
-    if (feature.defaultEnabled && !config.features?.includes(feature.id)) {
-      errors.push(`默认能力未写入 project.config.json: ${feature.id}`);
+    if (feature.required && !config.features?.includes(feature.id)) {
+      errors.push(`必选能力未写入 project.config.json: ${feature.id}`);
     }
-    if (feature.package && !pkg.devDependencies?.[feature.package]) {
+    if (config.features?.includes(feature.id) && feature.package && !pkg.devDependencies?.[feature.package]) {
       errors.push(`能力 ${feature.id} 缺少依赖 ${feature.package}`);
     }
   }
+  for (const script of ["lint", "lint:check", "type-check"]) {
+    if (!pkg.scripts?.[script]) errors.push(`关闭可选 Git 工具后仍须保留 ${script} 校验命令`);
+  }
+  if (!existsSync(path.join(root, "pnpm-lock.yaml"))) errors.push("生成项目必须保留 pnpm-lock.yaml");
   if (pkg.scripts?.build !== "node scripts/build.mjs") {
     errors.push("兼容 build 命令必须使用纯 H5 统一构建入口");
   }

@@ -57,6 +57,7 @@
     import './index.scss';
     import { settingsGroups } from './data';
     import { useUserStore } from '@/store/modules/user';
+    import { logoutAccount } from '@/router/session-navigation';
     import LogoutTransition from '@/views/login/components/LogoutTransition/index.vue';
     import type { ActionSheetAction } from 'vant';
 
@@ -64,6 +65,7 @@
     defineOptions({ name: 'Mine' });
 
     const userStore = useUserStore();
+    const router = useRouter();
     const showLogoutAction = ref(false);
     const showLogoutTransition = ref(false);
 
@@ -74,7 +76,7 @@
             callback: () => {
                 showLogoutTransition.value = true;
                 setTimeout(() => {
-                    userStore.Logout();
+                    void logoutAccount(router);
                 }, 1800);
             },
         },

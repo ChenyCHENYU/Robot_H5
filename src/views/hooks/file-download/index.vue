@@ -22,7 +22,7 @@
                     size="small"
                     :loading="downloading"
                     :disabled="!downloadUrl"
-                    @click="download(downloadUrl)"
+                    @click="startDownload"
                 >
                     开始下载
                 </VanButton>
@@ -60,4 +60,8 @@
 
     const { progress, downloading, error, download, abort } = useFileDownload();
     const downloadUrl = ref('https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf');
+    const startDownload = () => {
+        if (downloadUrl.value && !downloading.value) void download(downloadUrl.value);
+    };
+    onBeforeUnmount(abort);
 </script>

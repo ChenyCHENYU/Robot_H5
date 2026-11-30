@@ -47,6 +47,7 @@ $shadow-3: 0 8px 24px rgba(0, 0, 0, 0.12);
     --ds-violet: #5856d6;
     --ds-violet-light: rgba(88, 86, 214, 0.08);
     --ds-text-on-accent: #ffffff;
+    --ds-text-on-theme-accent: var(--ds-text-on-accent);
 
     // Semantic
     --ds-success: #34c759;

@@ -87,7 +87,7 @@
 - **修复**：模板中去掉 `.value`，解构改用 `toRefs()`
 
 #### R12 路由存在
-- **扫描**：`router.push({ name: 'xxx' })` 中的 name 必须在 `src/router/modules.ts` 或 `menu.ts` 中注册
+- **扫描**：`router.push({ name: 'xxx' })` 中的 name 须在当前预设启用的路由组中注册
 - **修复**：补充路由注册或修正 name
 
 ### 🟡 P1 — 建议修复

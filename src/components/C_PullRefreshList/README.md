@@ -6,7 +6,7 @@
 
 ```vue
 <template>
-  <C_PullRefreshList ref="listRef" @onLoad="fetchData">
+  <C_PullRefreshList :load-page="fetchData">
     <template #list="{ list }">
       <div v-for="item in list" :key="item.id" class="card">
         {{ item.name }}
@@ -16,17 +16,9 @@
 </template>
 
 <script setup lang="ts">
-import type { PullRefreshListInstance } from '#/PullRefreshList/type';
-
-const listRef = ref<PullRefreshListInstance<{ id: number; name: string }>>();
-
 const fetchData = async (page: number, pageSize: number) => {
-  try {
-    const { records, total } = await getList({ page, pageSize });
-    listRef.value?.updateList(records, total);
-  } catch {
-    listRef.value?.setError();
-  }
+  const { records, total } = await getList({ page, pageSize });
+  return { records, total };
 };
 </script>
 ```
@@ -35,6 +27,7 @@ const fetchData = async (page: number, pageSize: number) => {
 
 | 属性 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
+| `loadPage` | `(page, pageSize, refresh) => ListPage<T> \| Promise<ListPage<T>>` | — | 每次请求返回 `{ records, total? }`，抛错或拒绝时显示重试 |
 | `disabled` | `boolean` | `false` | 禁用下拉刷新 |
 | `offset` | `number` | `100` | 触发加载的底部距离 |
 | `immediateCheck` | `boolean` | `true` | 初始化时立即检查滚动位置 |
@@ -53,7 +46,7 @@ const fetchData = async (page: number, pageSize: number) => {
 
 | 事件 | 参数 | 说明 |
 |------|------|------|
-| `onLoad` | `(page: number, pageSize: number)` | 加载数据（首次 + 翻页 + 刷新） |
+| `onLoad` | `(page: number, pageSize: number)` | 旧式加载事件，适用于未传 `loadPage` 的用法 |
 | `onLoadSuccess` | `(data: T[], total: number)` | 数据加载成功回调 |
 | `onLoadError` | — | 数据加载失败回调 |
 
@@ -66,6 +59,7 @@ const fetchData = async (page: number, pageSize: number) => {
 | `pulling` | 下拉中自定义 |
 | `loosing` | 释放时自定义 |
 | `loading` | 刷新中自定义 |
+| `success` | 刷新成功后自定义 |
 | `load-loading` | 加载中自定义 |
 | `load-finished` | 加载完毕自定义 |
 | `load-error` | 加载失败自定义 |
@@ -74,8 +68,8 @@ const fetchData = async (page: number, pageSize: number) => {
 
 | 方法 | 说明 |
 |------|------|
-| `updateList(data, total?)` | 更新列表数据（内部自动判断追加/替换） |
-| `setError()` | 设置加载失败状态 |
+| `updateList(data, total?)` | 报告旧式请求完成，追加或替换由组件决定 |
+| `setError()` | 报告旧式请求失败 |
 | `reset()` | 重置列表（清空数据 + 页码） |
 | `refresh()` | 手动触发刷新 |
 | `list` | 当前列表数据（只读） |
@@ -90,4 +84,6 @@ const fetchData = async (page: number, pageSize: number) => {
 
 ## 分页与重试约定
 
-页码在 `updateList` 成功后才推进；`setError` 后重试仍请求原页。刷新失败保留旧内容，重试成功后替换列表。传入 `total` 时按总数判断完成；省略时按当前页条数判断。`list` 是实时只读访问，不是初始数组快照。
+页码只在当前请求成功后推进。刷新失败时保留旧内容，重试成功后替换列表。传入 `total` 时按总数判断完成，省略时按当前页条数判断。筛选条件切换时可调用 `reset()` 再调用 `refresh()`，组件会忽略重置前的 `loadPage` 结果。
+
+旧式 `onLoad` 调用方应在每次请求终止后调用一次 `updateList` 或 `setError`。在旧式请求处理中重置时，组件会清空列表、等待并丢弃这次响应，再发起已排队的加载，避免把无标识的回调当成新请求结果。需要立即开始新请求的页面可采用 `loadPage`。

@@ -21,6 +21,8 @@ export function configHtmlPlugin(env: ViteEnv): Plugin | Plugin[] {
         inject: {
             data: {
                 title: VITE_GLOB_APP_TITLE,
+                themeStorageKey: `${env.VITE_GLOB_APP_ID || 'robot-h5'}:${env.VITE_APP_MODE}:v2:THEME-SETTING`,
+                themeLegacy: env.VITE_APP_MODE === 'standalone' && env.VITE_GLOB_APP_ID === 'robot-h5' ? 'yes' : 'no',
                 shellLogo,
             },
         },

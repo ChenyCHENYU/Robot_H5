@@ -1,6 +1,9 @@
 // vant 主题色覆盖
 body {
     --van-primary-color: var(--ds-accent);
+    --van-button-primary-background: var(--ds-accent);
+    --van-button-primary-border-color: var(--van-button-primary-background);
+    --van-button-primary-color: var(--ds-text-on-theme-accent);
 }
 
 .van-action-sheet__cancel {

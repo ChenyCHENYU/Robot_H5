@@ -55,6 +55,11 @@
         margin-left: 4px;
     }
 
+    &__placeholder {
+        color: var(--ds-text-tertiary);
+        font-size: 13px;
+    }
+
     // ── 选项组 ───────────────────────────────────────────
     &__checkbox,
     &__radio {
@@ -78,9 +83,7 @@
         letter-spacing: 0.02em;
 
         &--submit {
-            background: var(--ds-accent) !important;
             border: none !important;
-            color: var(--ds-text-on-accent) !important;
         }
 
         &--reset {

@@ -30,12 +30,13 @@ export const quotes: Quote[] = [
     { text: '每一个像素，都应该值得被认真对待。', author: '金恒' },
 ];
 
-export const quickActions: QuickAction[] = [
+const customerAction: QuickAction = { icon: 'ph:address-book-bold', label: '客户档案', desc: '查询 · 新增 · 编辑', route: '/customerArchive', color: 'var(--ds-violet)', tint: 'var(--ds-violet-light)' };
+export const quickActions: QuickAction[] = __ROBOT_DEMOS__ ? [
     { icon: 'ph:wrench-bold', label: '工单表单', desc: '多步骤 · 动态验证', route: '/formDemo', color: 'var(--ds-warning)', tint: 'var(--ds-bg-secondary)' },
-    { icon: 'ph:address-book-bold', label: '客户档案', desc: '查询 · 新增 · 编辑', route: '/customerArchive', color: 'var(--ds-violet)', tint: 'var(--ds-violet-light)' },
+    customerAction,
     { icon: 'ph:chart-bar-bold', label: '数据图表', desc: '多种图表 · 数据展示', route: '/chart', color: 'var(--ds-accent)', tint: 'var(--ds-accent-light)' },
     { icon: 'ph:pen-nib-bold', label: '手写签名', desc: '手写笔迹 · 撤销保存', route: '/hooks/signature', color: 'var(--ds-danger)', tint: 'var(--ds-bg-secondary)' },
-];
+] : [customerAction];
 
 export interface StatItem {
     label: string;
@@ -43,11 +44,11 @@ export interface StatItem {
     color?: string;
 }
 
-export const statsItems: StatItem[] = [
+export const statsItems: StatItem[] = __ROBOT_DEMOS__ ? [
     { label: '组件', value: String(menuItems.length), color: 'var(--ds-accent)' },
     { label: '能力', value: String(hookCategories.reduce((count, category) => count + category.items.length, 0)), color: 'var(--ds-warning)' },
     { label: 'TypeScript', value: '100%', color: 'var(--ds-success)' },
-];
+] : [];
 
 export const heroOrbCount = 4;
 

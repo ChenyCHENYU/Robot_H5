@@ -14,11 +14,15 @@
             <slot name="right" />
         </template>
     </VanNavBar>
+    <div v-else-if="$slots.right" class="c-navbar__actions" role="group" :aria-label="`${getTitle || '页面'}操作`">
+        <slot name="right" />
+    </div>
 </template>
 
 <script setup lang="ts">
     import './index.scss';
     import { isMbaseHosted } from '@/platform/mbase';
+    import { appProfile } from '@/config/app-profile';
 
     defineOptions({ name: 'CNavBar' });
 
@@ -36,6 +40,6 @@
     const router = useRouter();
     const onBack = () => {
         if (window.history.state?.back) router.back();
-        else void router.replace('/dashboard');
+        else void router.replace(appProfile.home);
     };
 </script>

@@ -71,6 +71,8 @@ const handleSubmit = (values) => {
 | `resetFields()` | 重置所有字段值 + 验证状态 |
 | `getValues()` | 获取当前表单数据副本 |
 
+替换 `v-model:values` 的对象时，表单同步使用新对象。下拉选项的规则和提交值使用 `options[].value`，页面展示 `options[].text`。`min` 和 `max` 对数字输入及数字选项按数值检查，对文本及多选按长度检查。
+
 ## 支持的字段类型
 
 | type | 渲染组件 | 说明 |
