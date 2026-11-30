@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { resolveAppProfile } from '../build/app-profiles.mjs'
 import {
   detectBranchName,
   getViteEnvironmentValues,
@@ -28,7 +29,7 @@ function runNode(entry, entryArgs, childEnv) {
   if ((result.status ?? 1) !== 0) process.exit(result.status ?? 1)
 }
 
-function verifyBuildIdentity(outputDirectory, environment, viteEnvironment) {
+function verifyBuildIdentity(outputDirectory, environment, viteEnvironment, profile) {
   const identityPath = resolve(outputDirectory, 'env.json')
   if (!existsSync(identityPath)) {
     throw new Error(`构建产物缺少 env.json：${identityPath}`)
@@ -41,6 +42,7 @@ function verifyBuildIdentity(outputDirectory, environment, viteEnvironment) {
       String(identity?.build?.builtAt || '')
     ) ||
     identity?.runtime?.publicPath !== viteEnvironment.VITE_PUBLIC_PATH ||
+    identity?.runtime?.profile !== profile.id ||
     identity?.application?.id !== viteEnvironment.VITE_GLOB_APP_ID
   ) {
     throw new Error(
@@ -63,13 +65,15 @@ const environment = resolveBuildEnvironment({
   allowDemo: legacyCommand === 'build:vercel',
 })
 
-const viteEnvironment = getViteEnvironmentValues(environment.name)
+const profile = resolveAppProfile(environment.name, readArg('profile') || process.env.ROBOT_H5_PROFILE)
+const viteEnvironment = getViteEnvironmentValues(environment.name, profile)
 const outputDirectory = resolve(root, viteEnvironment.VITE_OUTPUT_DIR || 'dist')
 const childEnv = {
   ...process.env,
   ROBOT_H5_BUILD_ENTRY: '1',
   ROBOT_H5_BUILD_ENVIRONMENT: environment.name,
   ROBOT_H5_BUILD_MODE: environment.mode,
+  ROBOT_H5_PROFILE: profile.id,
 }
 
 if (legacyCommand) {
@@ -85,6 +89,7 @@ console.log('Robot_H5 统一构建')
 console.log(`- 目标端：H5`)
 console.log(`- 环境：${environment.label} (${environment.name})`)
 console.log(`- 模式：${environment.mode}`)
+console.log(`- 应用预设：${profile.id}`)
 console.log(`- 分支：${branch || '未知'}`)
 console.log(`- 应用：${viteEnvironment.VITE_GLOB_APP_ID || '未配置'}`)
 console.log(`- API：${viteEnvironment.VITE_GLOB_API_URL || '同源'}${viteEnvironment.VITE_GLOB_API_URL_PREFIX || ''}`)
@@ -98,4 +103,4 @@ if (!existsSync(vueTsc) || !existsSync(vite)) {
 
 runNode(vueTsc, ['--noEmit'], childEnv)
 runNode(vite, ['build', '--mode', environment.mode], childEnv)
-verifyBuildIdentity(outputDirectory, environment, viteEnvironment)
+verifyBuildIdentity(outputDirectory, environment, viteEnvironment, profile)

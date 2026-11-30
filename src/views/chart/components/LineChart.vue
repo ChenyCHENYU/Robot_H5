@@ -9,7 +9,7 @@
     import { useECharts } from '@/hooks/useECharts';
 
     const chartRef = ref<HTMLDivElement | null>(null);
-    const { setOptions } = useECharts(chartRef as Ref<HTMLDivElement>);
+    const { setOptions } = useECharts(chartRef);
 
     const chartOptions: EChartsOption = {
         title: {

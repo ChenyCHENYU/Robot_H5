@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { applyAppProfile, resolveAppProfile, validateProfileRoutes } from '../build/app-profiles.mjs'
 import {
   ENVIRONMENTS,
   detectBranchName,
@@ -8,6 +9,7 @@ import {
   getEnvironmentFromBranch,
   getEnvironmentFromMode,
   getViteEnvironmentValues,
+  parseViteEnvironmentValues,
   resolveBuildEnvironment,
 } from './build-environment.mjs'
 
@@ -76,27 +78,55 @@ for (const name of Object.keys(ENVIRONMENTS)) {
   assert.equal(values.VITE_OUTPUT_DIR, 'dist', `${name} 的输出目录必须是 dist`)
 
   if (['sit', 'uat', 'pre', 'production'].includes(name)) {
-    assert.equal(values.VITE_APP_MODE, 'integrated', `${name} 必须为 integrated 模式`)
-    assert.equal(values.VITE_USE_MOCK, 'false', `${name} 必须关闭 Mock`)
-    assert.match(
-      values.VITE_MBASE_ORIGIN || '',
-      /^https:\/\//,
-      `${name} 缺少 HTTPS 的 VITE_MBASE_ORIGIN`
-    )
+    const standalone = getViteEnvironmentValues(name, resolveAppProfile(name, 'standalone'))
+    const integrated = getViteEnvironmentValues(name, resolveAppProfile(name, 'integrated'))
+    assert.equal(standalone.VITE_APP_MODE, 'standalone')
+    assert.equal(integrated.VITE_APP_MODE, 'integrated')
+    assert.equal(standalone.VITE_PUBLIC_PATH, integrated.VITE_PUBLIC_PATH)
+    assert.equal(standalone.VITE_USE_MOCK, false)
+    assert.equal(integrated.VITE_USE_MOCK, false)
+    assert.equal(standalone.VITE_MBASE_ORIGIN, undefined)
+    assert.match(integrated.VITE_MBASE_ORIGIN || '', /^https:\/\//)
   }
 }
+
+assert.throws(() => resolveAppProfile('production', 'demo'), /只能在 development/)
+assert.throws(() => resolveAppProfile('development', 'unknown'), /未知应用预设/)
+assert.equal(resolveAppProfile('development', 'integrated').auth, 'host')
+assert.equal(getViteEnvironmentValues('vercel').VITE_USE_MOCK, true)
+
+const development = getViteEnvironmentValues('development')
+assert.equal(parseViteEnvironmentValues({ ...development, VITE_GLOB_APP_TITLE: 'false' }).VITE_GLOB_APP_TITLE, 'false')
+assert.equal(parseViteEnvironmentValues({ ...development, VITE_HASH_ROUTE: 'true' }).VITE_HASH_ROUTE, true)
+assert.throws(() => parseViteEnvironmentValues({ ...development, VITE_PORT: 'invalid' }), /VITE_PORT/)
+assert.throws(() => parseViteEnvironmentValues({ ...development, VITE_PROXY: 'broken' }), /VITE_PROXY/)
+assert.throws(() => parseViteEnvironmentValues({ ...development, VITE_PROXY: [['/api']] }), /VITE_PROXY/)
+const customApi = { ...development, VITE_GLOB_API_URL: 'https://api.example.test', VITE_GLOB_API_URL_PREFIX: '/custom' }
+assert.equal(applyAppProfile(customApi, resolveAppProfile('development', 'demo')).VITE_GLOB_API_URL_PREFIX, '/api')
+assert.equal(applyAppProfile(customApi, resolveAppProfile('development', 'standalone')).VITE_GLOB_API_URL_PREFIX, '/custom')
+
+const integratedProfile = resolveAppProfile('development', 'integrated')
+assert.throws(
+  () => validateProfileRoutes({ ...integratedProfile, home: '/not-registered' }),
+  /integrated 的首页路由未注册或未启用：\/not-registered/
+)
+assert.throws(
+  () => validateProfileRoutes({ ...integratedProfile, home: '/dashboard' }),
+  /integrated 的首页路由未注册或未启用：\/dashboard/
+)
+assert.throws(
+  () => validateProfileRoutes({ ...integratedProfile, account: false, demos: false, tabs: ['/mine', '/hooks'] }),
+  /integrated 的 Tab 路由未注册或未启用：\/mine、\/hooks/
+)
+assert.doesNotThrow(
+  () => validateProfileRoutes({ ...integratedProfile, account: true, demos: true, home: '/mine', tabs: ['/hooks'] })
+)
 
 for (const name of ['sit', 'uat', 'pre', 'prd']) {
   const environment = projectConfig.environments?.[name]
   assert.ok(environment, `project.config.json 缺少 ${name} 环境`)
   assert.match(environment.webUrl, /^https:\/\//)
-  assert.equal(environment.apiPrefix, `${name === 'prd' ? 'prd' : name}-api`)
+  assert.match(environment.apiPrefix, /^\/?[\w-]+(?:\/[\w-]+)*\/?$/)
 }
-
-const setupSource = readFileSync(resolve('scripts/setup-project.mjs'), 'utf8')
-assert.match(setupSource, /\["development", "dev"\]/)
-assert.match(setupSource, /\["pre", "pre"\]/)
-assert.match(setupSource, /\["vercel", "vercel"\]/)
-assert.doesNotMatch(setupSource, /\.env\.(?:test|integrated)/)
 
 console.log('Robot_H5 环境选择、分支锁与配置契约校验通过')

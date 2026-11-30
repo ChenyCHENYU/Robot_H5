@@ -1,5 +1,5 @@
 <template>
-    <div ref="page" class="customer-list">
+    <div class="customer-list">
         <C_NavBar title="客户档案" />
 
         <!-- 搜索区 -->
@@ -76,7 +76,7 @@
                 <!-- 操作按钮 -->
                 <div class="customer-list__card-ops">
                     <div
-                        v-if="item.conversionStatus === 'unconverted'"
+                        v-if="item.conversionStatus === 'unconverted' && hasPermission('customer:edit')"
                         class="customer-list__op"
                         role="button" tabindex="0"
                         @keydown.enter.stop="onConvert(item)"
@@ -85,7 +85,7 @@
                         <i class="i-ph:arrows-clockwise-bold" />
                         <span>转化</span>
                     </div>
-                    <div class="customer-list__op customer-list__op--danger" role="button" tabindex="0" @keydown.enter.stop="onVoid(item)" @click.stop="onVoid(item)">
+                    <div v-if="hasPermission('customer:delete')" class="customer-list__op customer-list__op--danger" role="button" tabindex="0" @keydown.enter.stop="onVoid(item)" @click.stop="onVoid(item)">
                         <i class="i-ph:x-square-bold" />
                         <span>作废</span>
                     </div>
@@ -101,7 +101,7 @@
         </div>
 
         <!-- 底部新增按钮 -->
-        <div class="customer-list__footer">
+        <div v-if="hasPermission('customer:add')" class="customer-list__footer">
             <VanButton type="primary" block class="customer-list__add-btn" @click="onAdd">
                 + 新增客户档案
             </VanButton>
@@ -111,9 +111,10 @@
 
 <script setup lang="ts">
     import './index.scss';
-    import { useScrollCache } from '@/hooks/useScrollCache';
     import { showToast, showConfirmDialog } from 'vant';
     import { getCustomerList, updateCustomer, deleteCustomer } from '@/api/customer';
+    import { usePermission } from '@/hooks/usePermission';
+    import { useRouteAccessRecovery } from '@/router/session-navigation';
     import {
         TAB_LIST,
         STATUS_MAP,
@@ -124,17 +125,18 @@
     defineOptions({ name: 'CustomerArchive' });
 
     const router = useRouter();
-    const page = ref<HTMLElement | null>(null);
-    useScrollCache(page);
+    const { hasPermission } = usePermission();
+    const recoverAccess = useRouteAccessRecovery();
     const customers = ref<Customer[]>([]);
     const loading = ref(false);
     const failed = ref(false);
     const busy = ref(false);
     async function load() {
         if (loading.value) return;
+        const origin = router.currentRoute.value;
         loading.value = true; failed.value = false;
         try { customers.value = await getCustomerList(); }
-        catch { failed.value = true; }
+        catch (error) { failed.value = true; recoverAccess(error, origin); }
         finally { loading.value = false; }
     }
     onMounted(load);
@@ -164,18 +166,28 @@
     // ── 操作 ────────────────────────────────────────────────
     const onConvert = async (row: Customer) => {
         if (busy.value) return;
+        const origin = router.currentRoute.value;
         busy.value = true;
-        try { await updateCustomer(row.id, { action: 'convert' }); await load(); showToast('客户已转化'); }
-        catch { /* 请求层反馈 */ }
+        try {
+            await updateCustomer(row.id, { action: 'convert' });
+            if (router.currentRoute.value !== origin) return;
+            await load();
+            if (router.currentRoute.value === origin) showToast('客户已转化');
+        } catch (error) { recoverAccess(error, origin); }
         finally { busy.value = false; }
     };
     const onVoid = async (row: Customer) => {
         if (busy.value) return;
-        try { await showConfirmDialog({ title: '作废客户', message: `确定作废“${row.name}”？` }); }
-        catch { return; }
+        const origin = router.currentRoute.value;
         busy.value = true;
-        try { await deleteCustomer(row.id); await load(); showToast('客户已作废'); }
-        catch { /* 请求层反馈 */ }
+        try {
+            await showConfirmDialog({ title: '作废客户', message: `确定作废“${row.name}”？` });
+            if (router.currentRoute.value !== origin) return;
+            await deleteCustomer(row.id);
+            if (router.currentRoute.value !== origin) return;
+            await load();
+            if (router.currentRoute.value === origin) showToast('客户已作废');
+        } catch (error) { recoverAccess(error, origin); }
         finally { busy.value = false; }
     };
 

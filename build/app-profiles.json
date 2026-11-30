@@ -1,0 +1,23 @@
+{
+  "defaultDeployment": "integrated",
+  "profiles": {
+    "demo": {
+      "home": "/dashboard",
+      "tabs": ["/dashboard", "/demo", "/template", "/hooks", "/mine"],
+      "account": true,
+      "demos": true
+    },
+    "standalone": {
+      "home": "/dashboard",
+      "tabs": ["/dashboard", "/customerArchive", "/mine"],
+      "account": true,
+      "demos": false
+    },
+    "integrated": {
+      "home": "/customerArchive",
+      "tabs": [],
+      "account": false,
+      "demos": false
+    }
+  }
+}

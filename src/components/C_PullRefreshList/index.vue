@@ -1,5 +1,5 @@
 <template>
-    <VanPullRefresh class="w-full h-full" v-model="isRefreshing" :disabled="disabled || isLoading" @refresh="handleRefresh">
+    <VanPullRefresh class="w-full h-full" :model-value="isRefreshing" :disabled="disabled || isLoading" @refresh="refresh">
         <!-- 自定义下拉刷新插槽 -->
         <template #pulling="props">
             <slot name="pulling" v-bind="props">
@@ -23,8 +23,8 @@
             </slot>
         </template>
 
-        <template #success>
-            <slot name="loosing">
+        <template v-if="refreshSucceeded" #success>
+            <slot name="success">
                 <div class="mi-default-success">{{ pullDownSuccessText }}</div>
             </slot>
         </template>
@@ -32,10 +32,11 @@
         <VanList
             :loading="isLoading"
             :finished="finished"
-            v-model:error="error"
+            :error="error"
             :immediate-check="immediateCheck"
             :offset="offset"
             @load="handleLoad"
+            @update:error="handleErrorClick"
         >
             <!-- 默认插槽用于列表内容 -->
             <template #default>
@@ -63,7 +64,7 @@
 
             <template #error>
                 <slot name="load-error">
-                    <div class="mi-default-error" @click="handleErrorClick">
+                    <div class="mi-default-error">
                         {{ pullUpErrorText }}
                     </div>
                 </slot>
@@ -83,13 +84,13 @@
     import './index.scss';
 
     import type { ListItem, PullRefreshListProps, PullRefreshListInstance } from '#/PullRefreshList/type';
-    import { usePagination } from '@/hooks/usePagination';
+    import { usePagination, type PageLoad } from '@/hooks/usePagination';
 
     defineOptions({
         name: 'PullRefreshList',
     });
 
-    const props = withDefaults(defineProps<PullRefreshListProps>(), {
+    const props = withDefaults(defineProps<PullRefreshListProps<T>>(), {
         disabled: false,
         offset: 100,
         immediateCheck: true,
@@ -108,10 +109,13 @@
     const pagination = usePagination();
     const { loading: isLoading, refreshing: isRefreshing, error } = pagination;
     const finished = ref(false);
+    const refreshSucceeded = ref(false);
     const list = shallowRef<T[]>([]);
+    let legacyRequest: PageLoad | undefined;
+    let queuedRefresh: boolean | undefined;
 
     const emit = defineEmits<{
-        // 数据加载事件，返回数据和是否是刷新操作
+        // 旧式调用方通过暴露的方法报告请求结果。
         (e: 'onLoad', page: number, pageSize: number): void;
         // 数据加载完成事件
         (e: 'onLoadSuccess', data: T[], total: number): void;
@@ -119,25 +123,77 @@
         (e: 'onLoadError'): void;
     }>();
 
-    function load(refresh = false) {
-        const page = pagination.start(refresh);
-        if (!page) return;
-        if (refresh) finished.value = false;
-        emit('onLoad', page, props.pageSize);
+    async function load(refresh = false) {
+        if (legacyRequest) {
+            if (!isLoading.value) queuedRefresh = queuedRefresh || refresh;
+            return;
+        }
+        const request = pagination.start(refresh);
+        if (!request) return;
+        if (request.refresh) {
+            refreshSucceeded.value = false;
+            finished.value = false;
+        }
+        if (!props.loadPage) {
+            legacyRequest = request;
+            emit('onLoad', request.page, props.pageSize);
+            return;
+        }
+        try {
+            const { records, total } = await props.loadPage(request.page, props.pageSize, request.refresh);
+            applyPage(request, records, total);
+        } catch {
+            fail(request);
+        }
     }
-    const handleRefresh = () => load(true);
-    const handleLoad = () => load();
-    const handleErrorClick = () => load();
+    const handleLoad = () => { void load(); };
+    const handleErrorClick = handleLoad;
+    const refresh = () => { void load(true); };
 
-    function updateList(data: T[], totalCount?: number) {
-        if (!pagination.loading.value) return;
-        list.value = pagination.refreshing.value ? [...data] : [...list.value, ...data];
+    function applyPage(request: PageLoad, data: T[], totalCount?: number) {
+        if (pagination.active.value !== request) return;
+        if (request.refresh) refreshSucceeded.value = true;
+        list.value = request.refresh ? [...data] : [...list.value, ...data];
         finished.value = totalCount === undefined ? data.length < props.pageSize : list.value.length >= totalCount;
-        pagination.succeed();
+        pagination.succeed(request);
         emit('onLoadSuccess', data, totalCount ?? list.value.length);
     }
-    function setError() { pagination.fail(); emit('onLoadError'); }
-    function reset() { list.value = []; finished.value = false; pagination.reset(); }
-    const refresh = () => load(true);
+
+    function fail(request: PageLoad) {
+        if (pagination.fail(request)) emit('onLoadError');
+    }
+
+    function settleLegacy(complete: (request: PageLoad) => void) {
+        if (!legacyRequest) return;
+        const request = legacyRequest;
+        const next = queuedRefresh;
+        legacyRequest = undefined;
+        queuedRefresh = undefined;
+        complete(request);
+        if (next !== undefined) void load(next);
+    }
+
+    function updateList(data: T[], totalCount?: number) {
+        settleLegacy(request => applyPage(request, data, totalCount));
+    }
+    function setError() {
+        if (legacyRequest) settleLegacy(fail);
+        else if (!props.loadPage) {
+            const request = pagination.start();
+            if (request) fail(request);
+        }
+    }
+    function reset() {
+        list.value = [];
+        finished.value = false;
+        refreshSucceeded.value = false;
+        queuedRefresh = undefined;
+        pagination.reset();
+    }
+    onBeforeUnmount(() => {
+        legacyRequest = undefined;
+        queuedRefresh = undefined;
+        pagination.reset();
+    });
     defineExpose<PullRefreshListInstance<T>>({ updateList, setError, reset, refresh, get list() { return list.value; } });
 </script>

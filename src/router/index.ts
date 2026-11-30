@@ -1,46 +1,35 @@
 import type { App } from 'vue';
-import { createRouter, createWebHashHistory, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
+import { ErrorPageRoute, LoginRoute, PortalContextErrorRoute } from './base';
+import { createPageRoutes } from './menu';
+import { accountRoutes, businessRoutes, demoRoutes, standaloneRoutes } from './modules.mjs';
 import { createRouterGuards } from './router-guards';
-import routeModuleList from './modules';
-import { ErrorPageRoute, LoginRoute, PortalContextErrorRoute, RootRoute } from '@/router/base';
-import menuRouteList from './menu';
-import { useRouteStoreWidthOut } from '@/store/modules/route';
 
-// 普通路由
-export const baseRouter: RouteRecordRaw[] = [
-    LoginRoute,
-    RootRoute,
-    PortalContextErrorRoute,
-    ErrorPageRoute,
-];
-
-// 所有路由
-export const allRoutes = [...baseRouter, ...menuRouteList, ...routeModuleList];
-
-const routeStore = useRouteStoreWidthOut();
-
-routeStore.setMenus(menuRouteList);
-
-routeStore.setRouters(allRoutes);
-
-const { VITE_HASH_ROUTE = 'false', VITE_PUBLIC_PATH } = import.meta.env;
-
-const history =
-    VITE_HASH_ROUTE === 'true'
-        ? createWebHashHistory(VITE_PUBLIC_PATH as string)
-        : createWebHistory(VITE_PUBLIC_PATH as string);
+// 直接引用 Vite 注入的布尔常量，构建时可移除未启用页面的动态 import。
+const pages = createPageRoutes([
+    ...(__ROBOT_HOST_AUTH__ ? [] : standaloneRoutes),
+    ...businessRoutes,
+    ...(__ROBOT_ACCOUNT__ ? accountRoutes : []),
+    ...(__ROBOT_DEMOS__ ? demoRoutes : []),
+]);
+const createHistory = import.meta.env.VITE_HASH_ROUTE ? createWebHashHistory : createWebHistory;
 
 const router = createRouter({
-    history,
-    routes: allRoutes,
+    history: createHistory(import.meta.env.VITE_PUBLIC_PATH),
+    routes: [
+        ...(__ROBOT_HOST_AUTH__ ? [] : [LoginRoute]),
+        PortalContextErrorRoute,
+        ErrorPageRoute,
+        ...pages,
+    ],
     strict: true,
     scrollBehavior: () => ({ left: 0, top: 0 }),
 });
 
 export function setupRouter(app: App) {
-    app.use(router);
-    // 创建路由守卫
+    // 先安装守卫，初始深链接也走鉴权和公司上下文检查。
     createRouterGuards(router);
+    app.use(router);
 }
 
 export default router;

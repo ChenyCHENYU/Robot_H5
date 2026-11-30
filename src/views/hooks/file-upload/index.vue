@@ -6,12 +6,12 @@
                 <C_Icon name="ph:cloud-arrow-up-bold" :size="28" color="#fff" />
             </div>
             <h2 class="hook-demo__header-title">文件上传</h2>
-            <p class="hook-demo__header-desc">分片上传 + 进度条 + 断点续传</p>
+            <p class="hook-demo__header-desc">分片上传、进度与取消</p>
         </div>
 
         <div class="hook-demo__playground">
             <div class="hook-demo__btn-group">
-                <VanButton type="primary" size="small" @click="pickFile">
+                <VanButton type="primary" size="small" :disabled="uploading" @click="pickFile">
                     选择文件
                 </VanButton>
                 <VanButton
@@ -53,17 +53,27 @@
 
     defineOptions({ name: 'HookFileUpload' });
 
-    const { progress, uploading, error, upload, abort } = useFileUpload();
+    // 写入失败时交给用户重试。开启自动重试需要服务端保证分片幂等。
+    const { progress, uploading, error, upload, abort } = useFileUpload({ maxRetries: 0 });
     const selectedFile = ref<File | null>(null);
+    let picker: HTMLInputElement | undefined;
+
+    onBeforeUnmount(() => {
+        if (picker) picker.onchange = null;
+        abort();
+    });
 
     function pickFile() {
+        if (uploading.value) return;
+        if (picker) picker.onchange = null;
         const input = document.createElement('input');
+        picker = input;
         input.type = 'file';
         input.onchange = () => {
             const file = input.files?.[0];
-            if (file) {
+            if (file && !uploading.value) {
                 selectedFile.value = file;
-                upload(file);
+                void upload(file);
             }
         };
         input.click();

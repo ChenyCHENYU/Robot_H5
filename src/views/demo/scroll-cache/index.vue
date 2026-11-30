@@ -1,5 +1,5 @@
 <template>
-    <div ref="page" class="sc-page">
+    <div class="sc-page">
         <C_NavBar>
             <template #right>
                 <VanButton size="small" type="primary" to="/about">子页面</VanButton>
@@ -31,7 +31,6 @@
 
 <script setup lang="ts">
     import './index.scss';
-    import { useScrollCache } from '@/hooks/useScrollCache';
 
     defineOptions({ name: 'ScrollCache' });
 
@@ -51,6 +50,4 @@
 
     const onRefresh = () => { finished.value = false; loading.value = true; onLoad(); };
 
-    const page = ref<HTMLElement | null>(null);
-    useScrollCache(page);
 </script>

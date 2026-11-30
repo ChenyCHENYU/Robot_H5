@@ -1,52 +1,39 @@
-// 检测是否加载了 script脚本 文件
-export const checkIsLoadScript = (src: string): boolean => {
-    const scriptObjs = document.getElementsByTagName('script');
-    const reg = new RegExp(src);
-    for (const sObj of scriptObjs) {
-        if (sObj.src.match(reg)) {
-            return true;
-        }
-    }
-    return false;
-};
+const scriptTimeout = 10000;
 
-// 异步加载script脚本
-export const asyncLoadScript = async ({ src, id }: { src: string; id: string }): Promise<void> => {
-    const isLoad = await checkIsLoadScript(src);
-    return new Promise(resolve => {
-        if (isLoad) {
-            // 若script标签存在，则先删除
-            const dom = document.getElementById(id) as HTMLScriptElement;
-            if (dom && dom.src === src) {
-                console.log('删除成功');
-                dom.remove();
-            }
-            // 重新加载
-            asyncLoadScript({ src, id }).then(() => {
-                resolve();
-            });
-        } else {
-            const scriptNode = document.createElement('script');
-            scriptNode.setAttribute('type', 'text/javascript');
-            scriptNode.setAttribute('charset', 'utf-8');
-            scriptNode.setAttribute('id', id);
-            scriptNode.setAttribute('src', src);
-            document.body.appendChild(scriptNode);
-            scriptNode.onload = () => {
-                console.log('script loaded');
-                resolve();
+/** 每种 SDK 按完整 URL 共享加载结果，失败的请求可重新发起。 */
+export function createScriptLoader<T>(readExport: () => T | undefined) {
+    const requests = new Map<string, Promise<T>>();
+
+    return function loadScript(src: string): Promise<T> {
+        const url = new URL(src, document.baseURI).href;
+        const request = requests.get(url);
+        if (request) return request;
+
+        const script = document.createElement('script');
+        let timer: ReturnType<typeof setTimeout>;
+        const task = new Promise<T>((resolve, reject) => {
+            script.src = url;
+            script.onload = () => {
+                try {
+                    const sdk = readExport();
+                    if (sdk === undefined) throw new Error(`脚本未提供预期接口：${url}`);
+                    resolve(sdk);
+                } catch (error) { reject(error); }
             };
-        }
-    });
-};
+            script.onerror = () => reject(new Error(`脚本加载失败：${url}`));
+            timer = setTimeout(() => reject(new Error(`脚本加载超时：${url}`)), scriptTimeout);
+            document.head.appendChild(script);
+        }).catch(error => {
+            script.remove();
+            requests.delete(url);
+            throw error;
+        }).finally(() => {
+            clearTimeout(timer);
+            script.onload = null;
+            script.onerror = null;
+        });
 
-// 移除 script标签
-export const removeScript = (id: string): Promise<void> => {
-    return new Promise(resolve => {
-        const dom = document.getElementById(id) as HTMLScriptElement;
-        if (dom) {
-            dom.remove();
-        }
-        resolve();
-    });
-};
+        requests.set(url, task);
+        return task;
+    };
+}

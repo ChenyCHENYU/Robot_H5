@@ -38,7 +38,7 @@
                     />
 
                     <VanField
-                        v-model="categoryLabel"
+                        :model-value="categoryLabel"
                         name="category"
                         label="产品类别"
                         placeholder="请选择"
@@ -142,19 +142,22 @@
 <script setup lang="ts">
     import './form.scss';
     import { showToast, showConfirmDialog, type FormInstance } from 'vant';
-    import { getCustomerDetail, addCustomer, updateCustomer } from '@/api/customer';
+    import { addCustomer, updateCustomer } from '@/api/customer';
+    import type { CustomerInput } from '#/Customer/type';
     import { CATEGORY_MAP, CLASS_OPTIONS, CATEGORY_OPTIONS } from './data';
+    import { useCustomerRecord } from './useCustomerRecord';
 
     defineOptions({ name: 'CustomerForm' });
 
     const route = useRoute();
     const router = useRouter();
+    const { customer, status, load, recoverAccess } = useCustomerRecord();
 
     const isEdit = computed(() => !!route.query.id);
     const pageTitle = computed(() => (isEdit.value ? '编辑客户' : '新增客户'));
 
     // ── 表单数据 ──
-    const form = reactive({
+    const defaults: CustomerInput = {
         name: '',
         customerClass: '',
         category: 'hotRolled',
@@ -163,21 +166,14 @@
         position: '',
         address: '',
         remark: '',
+    };
+    const form = reactive({ ...defaults });
+    const fields = Object.keys(defaults) as (keyof CustomerInput)[];
+    watch(customer, record => {
+        for (const key of fields) form[key] = record?.[key] ?? defaults[key];
     });
-
-    const ready = ref(!route.query.id);
-    const failed = ref(false);
-    async function load() {
-        ready.value = false; failed.value = false;
-        try {
-            if (route.query.id) {
-                const customer = await getCustomerDetail(Number(route.query.id));
-                for (const key of Object.keys(form) as (keyof typeof form)[]) form[key] = customer[key];
-            }
-            ready.value = true;
-        } catch { failed.value = true; }
-    }
-    watch(() => route.query.id, load, { immediate: true });
+    const ready = computed(() => status.value === 'new' || status.value === 'ready');
+    const failed = computed(() => status.value === 'error');
 
     // ── 分类选择 ──
     const showClassPicker = ref(false);
@@ -205,14 +201,19 @@
     const loading = ref(false);
 
     const onSubmit = async () => {
-        if (loading.value || !ready.value) return;
+        if (loading.value || !ready.value || !formRef.value) return;
+        const origin = router.currentRoute.value;
+        const record = customer.value;
+        const values = { ...form };
+        loading.value = true;
         try {
-            await formRef.value?.validate();
-            loading.value = true;
-            const result = isEdit.value ? await updateCustomer(Number(route.query.id), form) : await addCustomer(form);
-            showToast(isEdit.value ? '保存成功' : '新增成功');
+            await formRef.value.validate();
+            if (router.currentRoute.value !== origin || customer.value !== record) return;
+            const result = record ? await updateCustomer(record.id, values) : await addCustomer(values);
+            if (router.currentRoute.value !== origin) return;
+            showToast(record ? '保存成功' : '新增成功');
             await router.replace({ path: '/customerDetail', query: { id: String(result.id) } });
-        } catch { /* 保留表单，支持重试 */ }
+        } catch (error) { recoverAccess(error, origin); }
         finally { loading.value = false; }
     };
 

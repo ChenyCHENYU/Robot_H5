@@ -1,4 +1,4 @@
-import type { App, Directive, DirectiveBinding } from 'vue';
+import { shallowRef, watchEffect, type App, type Directive, type DirectiveBinding } from 'vue';
 import { usePermissionStoreWidthOut } from '@/store/modules/permission';
 
 /**
@@ -15,14 +15,11 @@ export function usePermission() {
 
     /** 检查是否拥有指定按钮权限 */
     function hasPermission(code: string): boolean {
-        // 无权限数据时默认放行（Mock 模式 / 权限接口未对接）
-        if (permissionStore.buttonPermissions.length === 0) return true;
         return permissionStore.hasPermission(code);
     }
 
     /** 检查是否拥有任一权限 */
     function hasAnyPermission(codes: string[]): boolean {
-        if (permissionStore.buttonPermissions.length === 0) return true;
         return codes.some(code => permissionStore.hasPermission(code));
     }
 
@@ -40,23 +37,21 @@ export function usePermission() {
  * <van-button v-permission="['customer:edit', 'customer:admin']">编辑</van-button>
  * ```
  */
-const permissionDirective: Directive = {
+const directiveStates = new WeakMap<HTMLElement, { value: ReturnType<typeof shallowRef<string | string[]>>; stop: () => void }>();
+const permissionDirective: Directive<HTMLElement, string | string[]> = {
     mounted(el: HTMLElement, binding: DirectiveBinding<string | string[]>) {
-        const { value } = binding;
-        if (!value) return;
-
+        const value = shallowRef(binding.value);
         const permissionStore = usePermissionStoreWidthOut();
-
-        // 无权限数据时默认显示（Mock 模式 / 权限接口未对接）
-        if (permissionStore.buttonPermissions.length === 0) return;
-
-        const codes = Array.isArray(value) ? value : [value];
-        const hasPermission = codes.some(code => permissionStore.hasPermission(code));
-
-        if (!hasPermission) {
-            el.parentNode?.removeChild(el);
-        }
+        const originalDisplay = el.style.display;
+        const stop = watchEffect(() => {
+            const codes = Array.isArray(value.value) ? value.value : [value.value];
+            const allowed = !value.value || codes.some(code => permissionStore.hasPermission(code));
+            el.style.display = allowed ? originalDisplay : 'none';
+        });
+        directiveStates.set(el, { value, stop });
     },
+    updated(el, binding) { const state = directiveStates.get(el); if (state) state.value.value = binding.value; },
+    unmounted(el) { directiveStates.get(el)?.stop(); directiveStates.delete(el); },
 };
 
 /** 注册 v-permission 指令 */

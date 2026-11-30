@@ -37,9 +37,11 @@
     import { showToast, type FormInstance } from 'vant';
 
     import { updateUserPassword } from '@/api/user';
+    import { useRouteAccessRecovery } from '@/router/session-navigation';
     defineOptions({ name: 'ChangePassword' });
     const saving = ref(false);
     const router = useRouter();
+    const recoverAccess = useRouteAccessRecovery();
     const formRef = ref<FormInstance>();
     const form = reactive({ oldPwd: '', newPwd: '', confirmPwd: '' });
 
@@ -49,14 +51,17 @@
     };
 
     const onSubmit = async () => {
-        if (saving.value) return;
+        if (saving.value || !formRef.value) return;
+        const origin = router.currentRoute.value;
+        saving.value = true;
         try {
-            await formRef.value?.validate();
-            saving.value = true;
+            await formRef.value.validate();
+            if (router.currentRoute.value !== origin) return;
             await updateUserPassword({ oldPassword: form.oldPwd, newPassword: form.newPwd });
+            if (router.currentRoute.value !== origin) return;
             showToast('密码修改成功');
             await router.replace('/accountSetting');
-        } catch { /* 失败保留输入 */ }
+        } catch (error) { recoverAccess(error, origin); }
         finally { saving.value = false; }
     };
 </script>

@@ -1,6 +1,7 @@
-import { http } from '@/utils/http';
+import { post } from '@/utils/http';
 import { isIntegratedMode } from '@/utils/auth';
 import { useUserStoreWidthOut } from '@/store/modules/user';
+import { appStorageKey, getSessionRevision, SessionChangedError } from '@/utils/auth/session';
 
 export type MbaseCompanySyncMode = 'server' | 'explicit';
 
@@ -51,12 +52,6 @@ function buildChangeCompanyUrl(endpoint: string, companyId: string): string {
     return `${endpoint}${separator}companyId=${encodeURIComponent(companyId)}`;
 }
 
-function getErrorMessage(error: unknown): string {
-    if (error instanceof Error && error.message) return error.message;
-    if (typeof error === 'string' && error) return error;
-    return '服务端公司上下文同步失败';
-}
-
 function createMissingCompanyError() {
     return new MbaseCompanyContextError(
         'company_context_missing',
@@ -75,28 +70,18 @@ function setCompanyContextError(error: MbaseCompanyContextError) {
 async function syncServerCompanyContext(companyId: string): Promise<void> {
     const userStore = useUserStoreWidthOut();
     const endpoint = getChangeCompanyEndpoint();
+    const revision = getSessionRevision();
     userStore.setCompanyContextStatus('syncing');
     try {
         // 与 wl-ui-public 保持一致：companyId 作为 query 传递，body 为空。
-        const response = await http.request<unknown>(
-            {
-                url: buildChangeCompanyUrl(endpoint, companyId),
-                method: 'POST',
-                data: {},
-            },
-            // 平台存量接口成功码为 2000，模板演示接口为 200；这里读取原生响应兼容两者。
-            { isReturnNativeResponse: true }
-        );
-        const responseData = response?.data || {};
-        const code = Number(responseData.code);
-        if (code !== 200 && code !== 2000) {
-            throw new Error(responseData.message || `公司切换接口返回异常（${code || 'unknown'}）`);
-        }
+        await post(buildChangeCompanyUrl(endpoint, companyId), {}, { isShowMessage: false });
+        if (revision !== getSessionRevision()) throw new SessionChangedError();
         userStore.setCompanyContextStatus('ready');
     } catch (cause) {
+        if (revision !== getSessionRevision()) throw new SessionChangedError();
         const error = new MbaseCompanyContextError(
             'company_context_sync_failed',
-            `公司上下文初始化失败：${getErrorMessage(cause)}`,
+            '公司上下文初始化失败，请检查网络后重试，或返回移动门户重新进入。',
             { endpoint, companyId, cause }
         );
         setCompanyContextError(error);
@@ -147,8 +132,9 @@ export function withMbaseCompanyContext<T extends Record<string, unknown>>(
 ): T & { companyId?: string } {
     if (!isIntegratedMode()) return { ...params };
 
-    const companyId = useUserStoreWidthOut().getCompanyId;
-    if (!companyId) {
+    const userStore = useUserStoreWidthOut();
+    const companyId = userStore.getCompanyId;
+    if (!companyId || userStore.companyContextStatus !== 'ready') {
         throw new MbaseCompanyContextError(
             'company_context_missing',
             '缺少公司上下文，已阻止发送可能落入错误公司的业务请求'
@@ -160,15 +146,16 @@ export function withMbaseCompanyContext<T extends Record<string, unknown>>(
 /** 为持久化业务缓存生成按公司隔离的 key，避免切换后复用旧公司数据。 */
 export function getMbaseCompanyScopedKey(key: string): string {
     const normalizedKey = String(key || '').trim();
-    if (!isIntegratedMode()) return normalizedKey;
-    const companyId = useUserStoreWidthOut().getCompanyId;
-    if (!companyId) {
+    const userStore = useUserStoreWidthOut();
+    const companyId = userStore.getCompanyId;
+    const userId = String(userStore.getUserInfo.userId || '');
+    if (!userId || (isIntegratedMode() && !companyId)) {
         throw new MbaseCompanyContextError(
             'company_context_missing',
             '缺少公司上下文，无法创建公司级缓存键'
         );
     }
-    return `${normalizedKey}:${companyId}`;
+    return `${appStorageKey('business')}:${encodeURIComponent(userId)}:${encodeURIComponent(companyId || 'local')}:${normalizedKey}`;
 }
 
 export function getMbaseCompanyContextStatus() {

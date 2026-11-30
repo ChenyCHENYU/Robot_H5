@@ -7,18 +7,21 @@
 ```vue
 <template>
   <C_Table
+    ref="table"
     :columns="columns"
     :data="list"
     :total="total"
-    :loading="loading"
     :operations="operations"
-    @load="handleLoad"
-    @refresh="handleRefresh"
+    :load-page="loadPage"
   />
 </template>
 
 <script setup lang="ts">
-import type { TableColumn, TableOperation } from '#/Table/type';
+import type { CTableInstance, TableColumn, TableOperation } from '#/Table/type';
+
+const table = ref<CTableInstance>();
+const list = ref<Record<string, unknown>[]>([]);
+const total = ref(0);
 
 const columns: TableColumn[] = [
   { key: 'name', label: '客户名称', primary: true },
@@ -35,6 +38,14 @@ const operations: TableOperation[] = [
   { label: '查看', onClick: (row) => router.push(`/detail/${row.id}`) },
   { label: '删除', type: 'danger', onClick: (row) => handleDelete(row) },
 ];
+
+async function loadPage(page: number, pageSize: number, refresh: boolean) {
+  const result = await getList({ page, pageSize });
+  list.value = refresh ? result.records : [...list.value, ...result.records];
+  total.value = result.total;
+}
+
+onMounted(() => table.value?.refresh());
 </script>
 ```
 
@@ -47,6 +58,7 @@ const operations: TableOperation[] = [
 | `total` | `number` | `0` | 总条数（用于判断加载完毕） |
 | `loading` | `boolean` | `false` | 加载状态 |
 | `error` | `boolean` | `false` | 错误状态 |
+| `loadPage` | `(page, pageSize, refresh) => void \| Promise<void>` | — | 更新外部数据，完成后推进页码，抛错或拒绝时显示重试 |
 | `finished` | `boolean` | `false` | 是否已加载全部 |
 | `disablePullRefresh` | `boolean` | `false` | 禁用下拉刷新 |
 | `pageSize` | `number` | `10` | 每页大小 |
@@ -60,6 +72,8 @@ const operations: TableOperation[] = [
 |------|------|------|
 | `load` | `(pageNo: number, pageSize: number)` | 上拉加载更多 |
 | `refresh` | — | 下拉刷新 |
+
+传入 `loadPage` 后，组件会根据回调的完成结果管理加载、失败和重试。加载函数可以同步更新数据，也可以等待接口。未传 `loadPage` 时，`load` 和 `refresh` 事件仍可配合 `loading` 和 `error` 使用。异步事件处理器在开始时设置 `loading=true`，完成时更新数据或错误状态，再恢复 `loading=false`。同步事件处理器可在一次渲染内直接给出结果。
 
 ## Slots
 

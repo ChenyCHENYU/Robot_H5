@@ -1,31 +1,48 @@
-import { asyncLoadScript } from '@/utils/script';
+import { createScriptLoader } from '@/utils/script';
+
+const loadOpenInstall = createScriptLoader(() => {
+    if (typeof OpenInstall === 'function' && typeof OpenInstall.parseUrlParams === 'function') return OpenInstall;
+});
+const readyTimeout = 10000;
+
 export function useOpenInstall(appKey: string) {
-    const openInstall = ref<OpenInstall | null>();
+    const openInstall = shallowRef<OpenInstall>();
+    const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
+    let attempt = 0;
+    let readyTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const initOpenInstall = () => {
-        // 解析url中的所有查询参数
-        const data = OpenInstall.parseUrlParams();
+    async function load() {
+        if (status.value === 'loading' || status.value === 'ready') return;
+        status.value = 'loading';
+        const currentAttempt = ++attempt;
+        const isCurrent = () => attempt === currentAttempt && status.value === 'loading';
+        const fail = () => {
+            if (!isCurrent()) return;
+            clearTimeout(readyTimer);
+            status.value = 'error';
+        };
 
-        new OpenInstall(
-            {
+        try {
+            const SDK = await loadOpenInstall(`https://res.openinstall.com/openinstall-${encodeURIComponent(appKey)}.js`);
+            if (!isCurrent()) return;
+            readyTimer = setTimeout(fail, readyTimeout);
+            new SDK({
                 appKey,
                 onready(this: OpenInstall) {
+                    if (!isCurrent()) return;
+                    clearTimeout(readyTimer);
                     openInstall.value = this;
-                    console.log('OpenInstall OI success');
+                    status.value = 'ready';
                 },
-            },
-            data
-        );
-    };
+            }, SDK.parseUrlParams());
+        } catch { fail(); }
+    }
 
-    onMounted(() => {
-        asyncLoadScript({
-            src: `https://res.openinstall.com/openinstall-${appKey}.js`,
-            id: 'openInstall',
-        }).then(() => {
-            initOpenInstall();
-        });
+    onMounted(load);
+    onBeforeUnmount(() => {
+        attempt++;
+        clearTimeout(readyTimer);
     });
 
-    return { openInstall };
+    return { openInstall, status, load };
 }

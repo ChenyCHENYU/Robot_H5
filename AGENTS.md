@@ -45,7 +45,7 @@ UI 库 Vant 4（自动导入），原子 CSS 为 UnoCSS，状态管理 Pinia。
 ### 路由规范
 
 - 路由 `name` 必须与 `defineOptions({ name })` 完全一致
-- 子页面注册在 `src/router/modules.ts`，TabBar 主页在 `src/router/menu.ts`
+- 页面按模块注册在 `src/router/modules.mjs`，首页和 TabBar 路径在 `build/app-profiles.json` 的应用预设中选择
 - 所有页面配置 `meta.title`；wl-mbase 业务根页配置 `meta.mbaseRoot: true`
 - 标题只由 `router.afterEach` 统一上报，禁止仅在组件 `mounted` 时同步
 

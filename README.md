@@ -21,28 +21,74 @@ Robot H5 是企业移动端 Vue 应用模板，面向独立浏览器、App/PDA W
 
 > 企业 GitLab 图片访问异常的已验证结果与排查步骤见 [GitLab 图片访问排查](docs/README.gitlab.md)。本实例的 API 替代入口也已反馈 404，暂不作为可用的图片来源。
 
+## 选择使用场景
+
+|  | 独立 H5 `standalone` | wl-mbase 子应用 `integrated` | 本地演示 `demo` |
+| --- | --- | --- | --- |
+| 入口 | 应用首页，有本地登录 | 默认进入客户档案，由宿主交接会话 | 全部示例、登录和设备能力 |
+| 导航 | 应用提供导航和 Tab | 宿主提供标题和返回，业务按钮留在页面内 | 应用提供导航和五个 Tab |
+| 默认模块 | 首页、客户档案、个人中心 | 客户档案，默认无 Tab、账号页或演示页 | 完整演示 |
+| 数据与权限 | 真实后端、必需权限配置 | 真实后端、公司上下文、必需权限配置 | Mock，可演示空权限兜底 |
+
+[应用预设](./build/app-profiles.json)决定首页、Tab 和模块。[部署环境](./build/environments.json)决定 API、URL 前缀、部署路径和可信门户 Origin。两套正式预设都可以部署到 SIT、UAT、PRE 或生产。模板企业环境默认使用 `integrated`，已有项目从其他入口迁移时请先确认首页、Tab 和服务端菜单路径。
+
 ## 快速开始
 
-需要 **Node.js 22.13+ 或 24.x**、**pnpm 11.8+**；推荐版本以 [.nvmrc](./.nvmrc) 为准。Node 下限与固定 pnpm 的引擎要求一致。
+需要 **Node.js 22.13+ 或 24.x**、**pnpm 11.8+**。推荐版本见 [.nvmrc](./.nvmrc)。
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开 **http://localhost:8888/robot-h5/login**。
+打开 [本地演示](http://localhost:8888/robot-h5/login)。初始账号 `CHENY`、密码 `123456`，图形验证码按页面图片输入。短信演示码为 `123456`，发送后 5 分钟有效。正式预设关闭 Mock 和演示密码预填。
 
-| 本地演示 | 值 |
-| --- | --- |
-| 默认账号 | `CHENY` |
-| 默认密码 | `123456` |
-| 图形验证码 | 按图片输入；2 分钟有效，提交后失效 |
-| 短信验证码 | 点击发送后使用 `123456`，5 分钟有效 |
-| 桌面预览 | 390 × 844，与 wl-mbase 模拟器尺寸一致 |
+新建项目时，先检查 [初始化配置](./project.config.json)，再预览和执行初始化。
 
-默认开发环境开启 Mock。真实集成环境不注入演示接口，也不预填演示密码。记住账号只保存用户名，不保存密码。
+```bash
+pnpm setup --yes --dry-run
+pnpm setup --yes
+```
 
-创建自己的项目时，可使用 `pnpm setup` 初始化模板信息；配置入口是 [project.config.json](./project.config.json)。
+也可以直接运行 `pnpm setup` 交互填写参数。初始化会先验证所有配置，再更新应用 ID、标题、各环境 API 和部署地址。新生成且尚未建立 Git 工作区的项目可加 `--no-standards`，保留 ESLint、类型检查与锁文件，关闭提交工具的启用配置。
+
+开发 API 和 Vite 代理使用同一个有效地址。正式环境已配置独立的门户 Origin 时，调整 API 地址会保留该门户地址。`demo` 预设固定使用同源 `/api` 的内置 Mock，正式预设使用目标环境配置的 API 前缀。
+
+### 独立 H5 对接真实服务
+
+1. 在 [部署环境](./build/environments.json) 配置 API 地址、API 前缀和发布路径。开发环境同源请求可通过 `VITE_PROXY` 转发至本地 API。
+2. 接通登录、验证码、用户信息与权限接口。注册、找回密码和个人中心按启用页面补齐对应接口。
+3. 配置 [standalone 预设](./build/app-profiles.json) 的首页、Tab 和 `account`。`account: false` 关闭个人中心路由，保留本地登录。
+4. 本地验证后，在对应的发布分支构建。
+
+```bash
+ROBOT_H5_PROFILE=standalone pnpm dev
+pnpm build:h5 --profile standalone
+```
+
+### wl-mbase 子应用接入
+
+1. 在目标环境配置 API 地址、部署路径和 `VITE_MBASE_ORIGIN`，并选择服务端同步公司或显式公司参数模式。
+2. 将预设首页指向业务入口。默认无 Tab，需要时在 `tabs` 中明确列出启用的路由。示例业务的权限菜单路径是 `/customerArchive`。
+3. 在宿主配置实际子应用 URL，从门户打开验证免登、换号、切公司和离页返回。直接打开缺少会话的集成页面时，会提示从门户重新打开。
+
+```bash
+pnpm dev:integrated
+pnpm build:h5 --profile integrated
+```
+
+`pnpm dev:integrated` 使用 SIT 配置。需要本地宿主联调时，可运行 `ROBOT_H5_PROFILE=integrated pnpm dev`，并把开发环境的可信 Origin 和代理指向测试宿主及接口。接入步骤、协议状态与验收场景见 [wl-mbase 子应用集成](./docs/mbase-integration.md)。
+
+例如，子应用内确实需要「客户档案」和「我的」两个 Tab 时，调整 `profiles.integrated`。`home` 和 `tabs` 填已启用路由的完整路径，`tabs` 最多五项。`pnpm template:validate` 和正式构建都会检查这些路径，遇到拼写错误或已关闭的模块时会列出问题项。启用个人中心前请确认宿主允许这类账号操作。
+
+```json
+{
+  "home": "/customerArchive",
+  "tabs": ["/customerArchive", "/mine"],
+  "account": true,
+  "demos": false
+}
+```
 
 ## 你能做什么
 
@@ -51,13 +97,15 @@ pnpm dev
 | 账号 | 登录、图形验证码、注册、短信演示、找回密码、修改密码 | 可验证的 Mock 流程；上线需接真实账号服务 |
 | 客户档案 | 列表搜索与筛选、详情、新增、编辑、转化、公海、作废 | 接口驱动的完整演示 |
 | 个人中心 | 昵称、签名、性别、行业、头像和封面 | 保存后同步用户状态；图片支持演示持久化 |
-| 外观 | 浅色/深色、跟随系统、主题色、字体大小、减少动态效果 | 全局同步与持久化 |
+| 外观 | 浅色/深色、跟随系统、主题色、字体大小、减少动态效果 | 全局同步与持久化，主按钮文字随底色保持可读 |
 | 公共组件 | 表单、移动列表、弹层、导航、图标、头像等 | 分页支持刷新与失败重试 |
 | 设备能力 | 拍照、定位、扫码、NFC、文件、签名、录音、蓝牙等 15 个 Hook | Core 统一适配；可用性取决于设备、权限和宿主 |
 | wl-mbase | 免登、公司上下文、动态标题、原生返回、单头部 | 已集成；发布前需验证真实宿主 |
 | 领域模板 | 设备、物流、计量等领域入口 | **规划中**，入口明确标注状态 |
 
 > 开发 Mock 数据在服务运行期间保存在内存；演示构建在浏览器保存到 `robot-demo:*`。客户数据按账号与公司隔离。演示数据不代表真实后端接口已对接。
+
+Eruda 在打开「调试工具」时加载，OpenInstall 在进入其演示页面时加载。每个 SDK 的相同脚本地址共用一次加载，网络失败或超时后可通过开关或页面重试。正式预设默认关闭演示模块。
 
 ### 页面预览
 
@@ -103,9 +151,13 @@ flowchart LR
 
 页面目录使用 `index.vue`、`index.scss`、`data.ts`：模板与交互、页面样式、类型与静态配置分开维护。公共类型放在 `types/`，通过 `#/*` 导入。
 
-- TabBar 页面注册在 `src/router/menu.ts`，独立页面注册在 `src/router/modules.ts`。
+- 在 [src/router/modules.mjs](./src/router/modules.mjs) 注册页面。`businessRoutes` 用于通用业务，`standaloneRoutes` 用于本地认证模式专属页面，`accountRoutes` 和 `demoRoutes` 分别由预设的 `account` 和 `demos` 控制。首页和 Tab 顺序统一配置在 [build/app-profiles.json](./build/app-profiles.json)，直接引用已注册的路径。
 - 路由 `name` 与 `defineOptions({ name })` 一致，配置 `meta.title`。
-- 需要缓存的页面配置 `meta.keepAlive`；在 setup 中调用 `useScrollCache` 保存实际容器位置。
+- 需要缓存的页面配置 `meta.keepAlive`。App 和 Layout 各自管理其滚动容器，新页面实例从顶部进入，返回缓存页时恢复原位置。页面动画开关同时作用于 Tab 和普通页面。
+- 自定义滚动区域标记 `data-page-scroll`，再把它的元素或 ref 传给 `useScrollCache`，也可以绑定该 Hook 返回的 `page` ref。路由出口的滚动由 App 和 Layout 管理。
+- 同组件内仅 query/hash 变化、缓存页清空数据后重新加载、虚拟列表的定位需要页面定义恢复策略，不由上述默认行为推断。
+- 404 和会话、权限、公司异常共用 `C_StatusPage`。业务异常优先给出下一步操作，故障码放在可展开的详情中。启动或分包失败的恢复界面内置于 `index.html`。
+- 详情和编辑页在同一路径切换 `id` 时会取消旧读取。编辑提交绑定已加载的记录和表单快照，切到新增时恢复默认值。其他复用页面实例的业务页可参考 [客户记录加载](./src/views/demo/customer/useCustomerRecord.ts)。
 - App/PDA 业务根页配置 `meta.mbaseRoot`，标题由路由完成事件统一上报。
 
 ### 接口与数据
@@ -120,11 +172,16 @@ export const addCustomer = (data: CustomerInput) => post<Customer>('/customer', 
 
 默认返回响应中的 `data`；成功码兼容 `200` 和 `2000`，业务失败抛出 `ApiError`。完整业务响应通过 `returnEnvelope` 显式获取，原生响应通过 `isReturnNativeResponse` 获取。GET/HEAD 的临时网络故障等待重试结果；POST/PUT/DELETE 不自动重试。
 
+认证会话失效统一处理。业务页面可以通过 `useRouteAccessRecovery` 处理当前页面收到的 403，调用时传入请求发起时的 `router.currentRoute.value`。已离开的页面的响应不会接管新页面。权限重查会保留独立 H5 的用户资料。
+
+列表可通过 [C_PullRefreshList](./src/components/C_PullRefreshList/README.md) 或 [C_Table](./src/components/C_Table/README.md) 的 `loadPage` 返回当前页数据，组件以该次调用的结果推进页码和刷新状态。表单的字段值和校验契约见 [C_Form](./src/components/C_Form/README.md)。
+
 真实业务应使用服务端约定的路径和字段替换演示接口。集成模式的公司相关请求使用 `withMbaseCompanyContext`，持久化业务缓存使用 `getMbaseCompanyScopedKey`。
 
 ### 样式与图标
 
 - 颜色、圆角、阴影使用 `--ds-*` 令牌，见 [设计系统](./DESIGN_SYSTEM.md)。
+- 默认色盘在 [主题配置](./src/utils/const/theme.ts) 中维护。升级后立即使用新版色盘，保留旧用户已选的颜色。下次保存设置时，旧记录会更新为只包含主题模式、选中的主题色、字体比例、跟随系统和动画设置的格式。
 - 全局 CSS 只加载一次；页面注入的 `styles/tools.scss` 只包含 Sass 工具。
 - 外置 SCSS 使用 BEM 父级限定组件样式，不使用 SFC 的 `:deep()` 语法。
 - 图标从源码收集为本地集合，支持离线。动态菜单新增图标加入 [iconify-extra.json](./src/plugins/iconify-extra.json)，未知图标显示本地兜底。
@@ -132,39 +189,41 @@ export const addCustomer = (data: CustomerInput) => post<Customer>('/customer', 
 
 ## 开发与发布
 
-| 命令 | 用途 |
+| 命令 | 检查内容 |
 | --- | --- |
-| `pnpm dev` | 本地 standalone + Mock 开发 |
-| `pnpm dev:integrated` | SIT 宿主集成开发 |
-| `pnpm type-check` | Vue / TypeScript 类型检查 |
-| `pnpm lint:check` | 只读 ESLint 检查 |
-| `pnpm template:validate` | 模板、环境与移动兼容性检查 |
-| `pnpm test:e2e` | 登录、请求、分页、缓存、主题与 CRUD 回归 |
-| `pnpm test:assets` | 构建后检查入口体积、全局样式重复与无效选择器 |
-| `pnpm build:h5` | 按分支选择环境的标准 H5 构建 |
-| `pnpm build:vercel` | 独立 Mock 演示构建 |
-| `pnpm test:compat` | 检查旧 WebView 与宿主约定 |
+| `pnpm type-check` / `pnpm lint:check` | Vue / TypeScript 和 ESLint |
+| `pnpm template:validate` | 模板约定、环境、预设与兼容约束 |
+| `pnpm test:setup` | 在临时副本验证初始化、预检和关闭 Git 工具 |
+| `pnpm test:e2e` | 本地演示的登录、滚动、主题、HTTP、权限操作和业务回归 |
+| `pnpm build:h5 --profile standalone` | 以当前发布分支为环境，构建独立 H5 |
+| `pnpm build:h5 --profile integrated` | 以当前发布分支为环境，构建宿主子应用 |
+| `pnpm build:vercel` | 打包静态 Mock 演示站 |
+| `pnpm test:assets` | 检查首屏 JS/CSS gzip 预算（正式 300 KiB，演示 360 KiB）、主题重复和旧 WebView 样式 |
+| `pnpm test:compat` | 检查旧 WebView 和宿主约定 |
 
-首次运行浏览器测试前执行 `pnpm exec playwright install chromium`。CI 自动安装 Chromium，运行检查、构建和浏览器回归。
+```bash
+pnpm exec playwright install chromium webkit
+E2E_BROWSER=all pnpm test:e2e
+```
 
-### 依赖维护
+开发回归从当前环境读取应用 ID、访问前缀和端口。用 `pnpm setup` 初始化为其他应用后可以直接运行相同命令。
 
-升级前查询官方版本与迁移说明，升级后验证类型、peer 约束、两种构建与浏览器回归。升级版本采用精确版本号，提交 `pnpm-lock.yaml`；CI 使用冻结锁文件安装。`pnpm deps:update` 提供交互选择，提交钩子调用项目内固定版本的 lint-staged。
+正式产物需在构建后再运行预览测试。`E2E_PROFILE` 与 `dist/env.json` 一致，集成预览同时运行模拟门户和 API 的契约用例。
 
-本次核查及选择记录见 [依赖清单](./docs/dependency-audit.json)。TypeScript 使用提供编译器 API 的 6 系列；Vite 与 Mock 保留现有兼容链路；Node 类型匹配 Node 24。Pinia 4 的新内置 API、工具链大版本及新发布版本需要满足现有兼容和发布时间检查后再升级。
+```bash
+E2E_PREVIEW=1 E2E_PROFILE=integrated E2E_BROWSER=all pnpm test:e2e
+```
 
-| 分支 / 环境 | 模式 | 部署路径 |
-| --- | --- | --- |
-| 本地 development | standalone + Mock | `/robot-h5/` |
-| `sit` / SIT | integrated | `/mbase/robot-h5/` |
-| `uat` / UAT | integrated | `/mbase/robot-h5/` |
-| `pre` / PRE | integrated | `/mbase/robot-h5/` |
-| `main` / PRD | integrated | `/mbase/robot-h5/` |
-| vercel / DEMO | standalone + Mock | `/` |
+已有开发服务时可复用。构建后先查 `dist/env.json` 的 `build.environment`、`runtime.profile` 和 `runtime.publicPath`，再部署整个 `dist/` 到对应路径。服务器应将应用路径下的前端路由回退到 `index.html`，使详情页和刷新可用。`index.html` 与 `env.json` 保持更新，带哈希资源可长缓存。首屏或分包加载失败时可重试。正式产物发现新版本时会提示刷新。两处刷新共用输入保护，当前页面发生过输入时会先确认，取消后可继续编辑。
 
-环境唯一来源是 [build/environments.json](./build/environments.json)。上传地址使用环境配置，产物中的 `env.json` 提供版本身份；更新检测按实际部署路径读取该文件。
+正式环境仍按 `dev / sit / uat / pre / main` 分支映射，`--profile` 只选择应用预设。两套预设默认共用 `dist/`，后构建的结果会替换前一次产物。并行发布时使用隔离的工作区，或分别保存产物。详见 [构建与环境](./docs/build-and-environments.md)。
 
-旧 `build:sit`、`build:test`、`build:uat`、`build:prod` 等入口保留兼容。正式流水线推荐统一执行 `pnpm build:h5`，详见构建文档。
+### 接入检查
+
+- **菜单与权限**。正式预设按应用 ID 请求 `/system/menu/getRouters` 和 `/system/menu/getPermissions`，分别返回菜单树和按钮权限码。示例客户菜单配置 `/customerArchive`，写入按钮使用 `customer:add`、`customer:edit` 和 `customer:delete`。业务路由用 `meta.permissionPath` 对应菜单，详情和表单可沿用列表入口。业务 Tab 还要求对应菜单可见。权限请求失败可重新校验，写操作由服务端验证。
+- **会话与缓存**。独立会话存放在本地应用命名空间，宿主会话限制在当前浏览上下文。换号、切公司或退出会清理页面缓存并使旧会话的请求失效。持久化业务草稿使用 `getMbaseCompanyScopedKey`。
+- **宿主验收**。真实 App/PDA、钉钉和 iOS Safari 的键盘、安全区及返回手势需要按目标宿主验收。自动回归使用 Chromium、WebKit 和模拟宿主覆盖协议及渲染，设备相机、扫码等能力以目标设备结果为准。
+- **按业务选择扩展**。PWA、国际化、离线写入及上传续传均按具体项目接入。续传和自动重试有赖于后端分片幂等协议。升级依赖后执行两种正式构建与移动端回归，安装继续使用冻结锁文件。
 
 ## 文档导航
 

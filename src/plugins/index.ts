@@ -11,21 +11,20 @@ import { vantPlugins } from './miracleComponents';
 
 import { useDirectives } from '@/utils/directives';
 import { useDevtool } from './devtool';
-import { useUpdater } from './updater';
+import { setupUpdater } from './updater';
 import { setupIconify } from './iconify';
 import { setupPermissionDirective } from '@/hooks/usePermission';
 
 import inputTop from '@/utils/inputTop';
 
-inputTop.init();
-
 // 预注册 Iconify 图标集到运行时，消除首次渲染时的 CDN 网络请求
 setupIconify();
 
 export const setupPlugins = (app: import('vue').App) => {
+  app.onUnmount(inputTop.init());
   vantPlugins(app); // UI组件
   useDirectives(app); // 指令
   setupPermissionDirective(app); // v-permission 按钮权限指令
-  useDevtool(); // 禁止开发工具
-  useUpdater(); // 检测更新
+  void useDevtool({ enabled: String(import.meta.env.VITE_DISABLE_DEVTOOLS) === 'true' });
+  setupUpdater(app);
 };

@@ -74,10 +74,10 @@ export const MOCK_CUSTOMERS: Customer[] = [ ... ];
 ### 7. 路由规范
 
 - 路由 `name` 必须与 `defineOptions({ name })` **完全一致**
-- 子页面注册在 `src/router/modules.ts`
+- 页面按模块注册在 `src/router/modules.mjs`
 - 所有页面配置 `meta.title`；wl-mbase 业务根页配置 `meta.mbaseRoot: true`
 - 标题只由 `router.afterEach` 统一上报，禁止仅在组件 `mounted` 时同步
-- TabBar 主页注册在 `src/router/menu.ts`
+- 首页和 TabBar 路径在 `build/app-profiles.json` 的应用预设中选择
 - keepAlive 规则：列表页建议 `true`，详情/表单页 `false`
 
 ### 7.1 wl-mbase 集成
@@ -129,7 +129,7 @@ export const MOCK_CUSTOMERS: Customer[] = [ ... ];
 | 未定义变量 | 模板中引用的变量/方法必须在 `<script setup>` 中定义 | → 补充定义或删除引用 |
 | 必填 Props | 组件必填 props 必须传值，不可遗漏 | → 补充 prop |
 | 响应式正确 | `ref()` / `reactive()` 使用正确，模板中不出现 `.value` | → 修正响应式写法 |
-| 路由存在 | `router.push` 的目标路由必须已在 `modules.ts` 或 `menu.ts` 注册 | → 补充路由注册 |
+| 路由存在 | `router.push` 的目标路由须在当前预设启用的路由组中注册 | → 补充路由注册 |
 
 #### 🟡 P1 — 自动修复 + 报告
 

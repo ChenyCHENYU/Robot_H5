@@ -117,10 +117,15 @@
     import { genderColumns, industryColumns, type FormColumns } from '../pickColumns';
     import { defaultAvatar } from '@/components/C_Avatar/data';
     import { useUserStore } from '@/store/modules/user';
+    import { saveAccountProfile } from '@/utils/auth/account';
+    import { useRouteAccessRecovery } from '@/router/session-navigation';
+    import type { UserProfile } from '#/User/type';
 
     defineOptions({ name: 'EditUserInfo' });
 
     const userStore = useUserStore();
+    const router = useRouter();
+    const recoverAccess = useRouteAccessRecovery();
 
     const coverSrc = computed(() => userStore.getUserInfo.cover || defaultAvatar);
 
@@ -136,9 +141,13 @@
         genderValues: [0],
     });
 
-    async function saveProfile(profile: Parameters<typeof userStore.UpdateProfile>[0]) {
-        try { await userStore.UpdateProfile(profile); showToast('资料已保存'); }
-        catch { /* HTTP 层已反馈 */ }
+    async function saveProfile(profile: UserProfile) {
+        const origin = router.currentRoute.value;
+        if (origin.name !== 'EditUserInfo') return;
+        try {
+            await saveAccountProfile(profile);
+            if (router.currentRoute.value === origin) showToast('资料已保存');
+        } catch (error) { recoverAccess(error, origin); }
     }
     const onAvatarUploaded = (url: string) => saveProfile({ avatar: url });
     const onCoverUploaded = (url: string) => saveProfile({ cover: url });

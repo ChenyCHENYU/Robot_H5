@@ -26,7 +26,7 @@
                     />
                     {{ disabledRefresh ? '下拉已锁定' : '下拉已开启' }}
                 </VanButton>
-                <VanButton size="small" round type="danger" plain @click="listRef?.setError()">
+                <VanButton size="small" round type="danger" plain @click="simulateFailure">
                     <i class="i-ph:warning-bold" style="margin-right: 4px" />
                     模拟失败
                 </VanButton>
@@ -42,7 +42,7 @@
             ref="listRef"
             class="prl-page__list"
             :disabled="disabledRefresh"
-            @on-load="onLoadData"
+            :load-page="loadPage"
         >
             <template #list="{ list }">
                 <div class="prl-page__feed">
@@ -105,8 +105,8 @@
     ];
 
     const lastRefreshTime = ref('');
-    const hasLoaded = ref(false);
     const disabledRefresh = ref(false);
+    let failNextLoad = false;
     const listRef = ref<PullRefreshListInstance<FeedItem>>();
 
     const timeAgo = (index: number): string => {
@@ -131,15 +131,22 @@
         });
     };
 
-    const onLoadData = async (pageNo: number, pageSize: number) => {
+    function simulateFailure() {
+        failNextLoad = true;
+        listRef.value?.refresh();
+    }
+
+    async function loadPage(pageNo: number, pageSize: number, isRefresh: boolean) {
         // 模拟 900ms 网络延迟，使下拉加载动画可见
         await new Promise<void>((r) => setTimeout(r, 900));
-        const isRefresh = hasLoaded.value && pageNo === 1;
-        if (!hasLoaded.value) hasLoaded.value = true;
+        if (failNextLoad) {
+            failNextLoad = false;
+            throw new Error('模拟加载失败');
+        }
         const data = makeData(pageNo, pageSize, isRefresh);
         if (isRefresh) {
             lastRefreshTime.value = new Date().toLocaleTimeString('zh-CN', { hour12: false });
         }
-        listRef.value?.updateList(data, TOTAL);
-    };
+        return { records: data, total: TOTAL };
+    }
 </script>

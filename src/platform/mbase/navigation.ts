@@ -1,6 +1,7 @@
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
-import { postMbaseMessage, waitForMbaseAppBridge } from '@robot-h5/core/bridge';
+import { postMbaseMessage, resolveMbaseOrigin, waitForMbaseAppBridge } from '@robot-h5/core/bridge';
 import { getMbaseHost, isMbaseAppHost, isMbaseHosted } from './host';
+import { PageEnum } from '@/enums/pageEnum';
 
 const SOURCE = 'mbase-navigation';
 const PROTOCOL = 1;
@@ -13,6 +14,7 @@ let latestRoute: RouteLocationNormalizedLoaded | undefined;
 let pendingAckRequestId = '';
 let queuedAppState: Record<string, unknown> | undefined;
 let appFlushInProgress = false;
+let entryHistoryPosition: number | undefined;
 
 function routeTitle(route: RouteLocationNormalizedLoaded): string {
     return String(route.meta.title || document.title || import.meta.env.VITE_GLOB_APP_TITLE || '应用')
@@ -21,7 +23,9 @@ function routeTitle(route: RouteLocationNormalizedLoaded): string {
 }
 
 function isRootRoute(route: RouteLocationNormalizedLoaded): boolean {
-    return route.meta.mbaseRoot === true;
+    const position = Number(window.history.state?.position);
+    const hasLocalBack = entryHistoryPosition !== undefined && Number.isFinite(position) && position > entryHistoryPosition;
+    return route.meta.mbaseRoot === true || !hasLocalBack;
 }
 
 function createNavigationState(route: RouteLocationNormalizedLoaded, ackRequestId = '') {
@@ -103,8 +107,22 @@ export function installMbaseNavigation(router: Router): void {
     if (installed || !isMbaseHosted()) return;
     installed = true;
 
+    if (getMbaseHost() === 'iframe') {
+        const origin = resolveMbaseOrigin();
+        window.addEventListener('message', event => {
+            if (event.source !== window.parent || event.origin !== origin || event.data?.action !== 'portal-logout') return;
+            void import('@/store/modules/user').then(({ useUserStoreWidthOut }) => {
+                const userStore = useUserStoreWidthOut();
+                userStore.clearLocalSession();
+                userStore.setRuntimeError({ kind: 'auth', code: 'PORTAL_SESSION_ENDED', message: '移动门户会话已结束，请从门户重新进入。' });
+                return router.replace(PageEnum.PORTAL_CONTEXT_ERROR);
+            });
+        });
+    }
+
     router.afterEach((to, _from, failure) => {
         if (failure) return;
+        if (entryHistoryPosition === undefined) entryHistoryPosition = Number(window.history.state?.position || 0);
         latestRoute = to;
         const ackRequestId = pendingAckRequestId;
         pendingAckRequestId = '';

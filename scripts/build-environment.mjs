@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { applyAppProfile, resolveAppProfile } from '../build/app-profiles.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const environmentFile = resolve(root, 'build', 'environments.json')
@@ -12,28 +13,51 @@ export const ENVIRONMENT_NAMES = Object.freeze(Object.keys(ENVIRONMENTS))
 
 const SHARED_VALUES = Object.freeze(environmentDocument.shared || {})
 
-const toValueStrings = values =>
-  Object.fromEntries(
-    Object.entries(values || {}).map(([key, value]) => [
-      key,
-      typeof value === 'string' ? value : String(value),
-    ])
-  )
+function readBoolean(value, key) {
+  if (value === true || value === 'true') return true
+  if (value === false || value === 'false') return false
+  throw new Error(`${key} 必须为 true 或 false`)
+}
+
+function readProxy(value = []) {
+  let proxy
+  try { proxy = typeof value === 'string' ? JSON.parse(value) : value }
+  catch { throw new Error('VITE_PROXY 必须是有效的 JSON 数组') }
+  if (!Array.isArray(proxy) || !proxy.every(entry => Array.isArray(entry) && entry.length === 2 &&
+    typeof entry[0] === 'string' && entry[0].startsWith('/') &&
+    typeof entry[1] === 'string' && /^https?:\/\//.test(entry[1]))) {
+    throw new Error('VITE_PROXY 每项必须为 [路径前缀, HTTP/HTTPS 地址]')
+  }
+  return proxy
+}
+
+/** @returns {ViteEnv} */
+export function parseViteEnvironmentValues(values) {
+  const port = Number(values.VITE_PORT)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('VITE_PORT 必须是 1 到 65535 的整数')
+  }
+
+  return {
+    ...values,
+    VITE_PORT: port,
+    VITE_HASH_ROUTE: readBoolean(values.VITE_HASH_ROUTE, 'VITE_HASH_ROUTE'),
+    VITE_USE_MOCK: readBoolean(values.VITE_USE_MOCK, 'VITE_USE_MOCK'),
+    VITE_DISABLE_DEVTOOLS: readBoolean(values.VITE_DISABLE_DEVTOOLS ?? false, 'VITE_DISABLE_DEVTOOLS'),
+    VITE_PROXY: readProxy(values.VITE_PROXY),
+  }
+}
 
 /**
  * 返回某环境的全部 VITE_* 配置（共享默认值 + 环境差异覆盖），
- * 值统一为字符串，与旧 .env 文件经 wrapperEnv 前的形态一致。
  * @param {string} name 环境名（development/sit/uat/pre/production/vercel）
  */
-export function getViteEnvironmentValues(name) {
+export function getViteEnvironmentValues(name, profile = resolveAppProfile(name)) {
   const environment = ENVIRONMENTS[name]
   if (!environment) {
     throw new Error(`未注册的环境：${name || '空值'}`)
   }
-  return {
-    ...toValueStrings(SHARED_VALUES),
-    ...toValueStrings(environment.values),
-  }
+  return parseViteEnvironmentValues(applyAppProfile({ ...SHARED_VALUES, ...environment.values }, profile))
 }
 
 function readGitValue(args, cwd = root) {
@@ -141,7 +165,7 @@ export function resolveBuildEnvironment({
 
 export function readGitCommit(env = process.env, cwd = root) {
   return (
-    String(env.CI_COMMIT_SHA || env.GIT_COMMIT || '').trim() ||
+    [env.CI_COMMIT_SHA, env.GIT_COMMIT].map(value => value?.trim()).find(Boolean) ||
     readGitValue(['rev-parse', 'HEAD'], cwd)
   )
 }

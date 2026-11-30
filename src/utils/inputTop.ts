@@ -1,66 +1,90 @@
-// 解决H5软键盘弹出时遮挡输入框
-class inputTop {
-    page = document.querySelector('#app');
+/** 跟随可视视口与焦点变化，让输入框保持在真实滚动容器的可见范围内。 */
+class InputVisibility {
+    private input: HTMLElement | null = null;
+    private frame = 0;
+    private dispose: (() => void) | undefined;
 
-    currentInput: any; // 当前聚焦的输入框
-
-    lastInnerHeight = window.innerHeight;
-
-    calcScrollTop = (visualHeight: number | undefined, scrollObj: Element | Window) => {
-        scrollObj = scrollObj || window;
-        const currentInputTop = this.currentInput.getBoundingClientRect().top;
-        // 已经偏移（滚动）的量
-        let yOffset = window.pageYOffset;
-        if (scrollObj !== window && scrollObj instanceof Element) {
-            yOffset = scrollObj.scrollTop;
+    private isEditable(element: EventTarget | null): element is HTMLElement {
+        if (!(element instanceof HTMLElement)) return false;
+        if (element instanceof HTMLTextAreaElement) return !element.disabled;
+        if (element instanceof HTMLInputElement) {
+            return !element.disabled && /^(text|search|password|email|url|tel|number)$/.test(element.type);
         }
-        if (!visualHeight) return;
-        // 不在可视视口中
-        // 被软键盘遮住
-        if (currentInputTop > visualHeight) {
-            scrollObj.scrollTo(0, yOffset + currentInputTop - visualHeight / 2 + this.currentInput.offsetHeight / 2);
-            // 滚上去了可视视口，被视口遮住
-        } else if (currentInputTop < 0) {
-            scrollObj.scrollTo(0, yOffset - currentInputTop - visualHeight / 2 + this.currentInput.offsetHeight / 2);
+        return element.isContentEditable;
+    }
+
+    private scrollContainer(element: HTMLElement): HTMLElement {
+        let parent = element.parentElement;
+        while (parent && parent !== document.body) {
+            const overflow = getComputedStyle(parent).overflowY;
+            if (parent.clientHeight > 0 && (parent.hasAttribute('data-page-scroll') ||
+                (/auto|scroll|overlay/.test(overflow) && parent.scrollHeight > parent.clientHeight))) return parent;
+            parent = parent.parentElement;
         }
+        return (document.scrollingElement || document.documentElement) as HTMLElement;
+    }
+
+    private visibleBounds(container: HTMLElement) {
+        const viewport = window.visualViewport;
+        const viewportTop = viewport ? viewport.offsetTop : 0;
+        const viewportBottom = viewportTop + (viewport ? viewport.height : window.innerHeight);
+        const bounds = container.getBoundingClientRect();
+        let top = Math.max(viewportTop, bounds.top) + 8;
+        const bottom = Math.min(viewportBottom, bounds.bottom) - 8;
+        const navbar = document.querySelector('.van-nav-bar--fixed')?.getBoundingClientRect();
+        if (navbar && navbar.height > 0 && navbar.top <= viewportTop + 1) top = Math.max(top, navbar.bottom + 8);
+        return { top, bottom };
+    }
+
+    private adjust = () => {
+        this.frame = 0;
+        const { input } = this;
+        if (!input || !input.isConnected || document.activeElement !== input) return;
+        const container = this.scrollContainer(input);
+        const { top, bottom } = this.visibleBounds(container);
+        if (bottom <= top) return;
+        const rect = input.getBoundingClientRect();
+        // 高于可视范围的 textarea 对齐顶部，避免上下补偿来回振荡。
+        const delta = rect.height > bottom - top || rect.top < top
+            ? rect.top - top
+            : Math.max(0, rect.bottom - bottom);
+        if (Math.abs(delta) >= 1) container.scrollTop += delta;
     };
 
-    handleClickPage = (e: Event) => {
-        const el = e.target as HTMLElement | null;
-        if (el && /^input$/i.test(el.tagName)) {
-            this.currentInput = el;
-        }
+    private schedule = () => {
+        cancelAnimationFrame(this.frame);
+        this.frame = requestAnimationFrame(this.adjust);
     };
 
-    handleAndroidResize = () => {
-        const resizeHeight = this.lastInnerHeight - window.innerHeight; // 本次变动量
-        this.lastInnerHeight = window.innerHeight; // 记录目前的可视窗口高度，以便下次计算resize变动量
-        // 弹出软键盘
-        if (resizeHeight > 200 && this.currentInput) {
-            setTimeout(() => {
-                // 第二个参数，如果当前布局结构是页面容器设置了高度和可视视口高度一样，滚动条是属于这个H5容器的而不是window，如例子中的div.page，
-                // 则第二个参数要传滚动容器的dom对象，如 document.querySelector('.page')
-                this.calcScrollTop(window.innerHeight, window);
-            }, 150);
-        }
+    private focusIn = (event: FocusEvent) => {
+        this.input = this.isEditable(event.target) ? event.target : null;
+        if (this.input) this.schedule();
     };
 
-    focusinPage = (e: FocusEvent) => {
-        this.currentInput = (e || window.event).target;
-        setTimeout(() => {
-            // 第二个参数采用默认的window，在ios中不论页面布局怎样，只要软键盘出现前已经出现过可视视口的，那么软键盘出现后必然能通过webview平移看得到
-            this.calcScrollTop(window.visualViewport?.height, window);
-        }, 300);
+    private focusOut = () => {
+        this.input = null;
+        cancelAnimationFrame(this.frame);
     };
 
-    init = () => {
-        if (/iphone|ipad|ipod|ios/i.test(navigator.userAgent)) {
-            window.addEventListener('focusin', this.focusinPage);
-        } else {
-            window.addEventListener('click', this.handleClickPage, true);
-            window.addEventListener('resize', this.handleAndroidResize);
-        }
+    init = (): (() => void) => {
+        if (this.dispose) return this.dispose;
+        const viewport = window.visualViewport;
+        document.addEventListener('focusin', this.focusIn);
+        document.addEventListener('focusout', this.focusOut);
+        window.addEventListener('resize', this.schedule);
+        viewport?.addEventListener('resize', this.schedule);
+        viewport?.addEventListener('scroll', this.schedule);
+        this.dispose = () => {
+            document.removeEventListener('focusin', this.focusIn);
+            document.removeEventListener('focusout', this.focusOut);
+            window.removeEventListener('resize', this.schedule);
+            viewport?.removeEventListener('resize', this.schedule);
+            viewport?.removeEventListener('scroll', this.schedule);
+            this.focusOut();
+            this.dispose = undefined;
+        };
+        return this.dispose;
     };
 }
 
-export default new inputTop();
+export default new InputVisibility();

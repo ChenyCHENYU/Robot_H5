@@ -1,19 +1,19 @@
 <template>
-    <div ref="cacheBox" class="dashboard">
+    <div class="dashboard">
         <!-- Mesh Gradient Hero -->
         <div class="dashboard__hero">
             <div v-for="n in heroOrbCount" :key="n" class="dashboard__hero-orb" :class="`dashboard__hero-orb--${n}`" />
             <div class="dashboard__hero-content">
                 <p class="dashboard__greeting">{{ greeting }}</p>
                 <h1 class="dashboard__name">{{ userStore.getUserInfo.nickname || '用户' }}</h1>
-                <div class="dashboard__brand">
+                <div v-if="appProfile.demos" class="dashboard__brand">
                     <i class="i-ph:sparkle-bold dashboard__brand-icon" />
                     <span>金恒 | AGILE TEAM</span>
                 </div>
             </div>
 
             <!-- Liquid Glass Stats Card -->
-            <div class="dashboard__glass-card">
+            <div v-if="appProfile.demos" class="dashboard__glass-card">
                 <div class="dashboard__glass-card-shine" />
                 <template v-for="(stat, si) in statsItems" :key="stat.label">
                     <div v-if="si > 0" class="dashboard__glass-divider" />
@@ -33,7 +33,7 @@
         <!-- Quick Actions -->
         <div class="dashboard__actions">
             <button
-                v-for="item in quickActions"
+                v-for="item in visibleActions"
                 :key="item.route"
                 type="button"
                 class="dashboard__action"
@@ -52,7 +52,7 @@
         </div>
 
         <!-- Quote Card (每日金句) -->
-        <div class="dashboard__quote-wrap">
+        <div v-if="appProfile.demos" class="dashboard__quote-wrap">
             <div class="dashboard__quote">
                 <div class="dashboard__quote-shine" />
                 <i class="i-ph:quotes-bold dashboard__quote-icon" />
@@ -62,7 +62,7 @@
         </div>
 
         <!-- Features -->
-        <section class="dashboard__section">
+        <section v-if="appProfile.demos" class="dashboard__section">
             <h2 class="dashboard__section-title">核心能力</h2>
             <div class="dashboard__features">
                 <div v-for="(f, i) in features" :key="f.title" class="dashboard__feature" :style="{ '--i': i }">
@@ -83,15 +83,21 @@
 <script setup lang="ts">
     import './index.scss';
     import { quotes, quickActions, features, statsItems, heroOrbCount } from './data';
-    import { useScrollCache } from '@/hooks/useScrollCache';
     import { useUserStore } from '@/store/modules/user';
+    import { usePermissionStore } from '@/store/modules/permission';
+    import { appProfile } from '@/config/app-profile';
 
     defineOptions({ name: 'DashboardPage' });
 
     const router = useRouter();
     const userStore = useUserStore();
-    const cacheBox = ref<HTMLElement | null>(null);
-    useScrollCache(cacheBox);
+    const permissionStore = usePermissionStore();
+    const visibleActions = computed(() => quickActions.filter(action => {
+        if (action.route === '/customerArchive') {
+            return appProfile.permissions === 'demo' || permissionStore.isRouteAllowed(action.route);
+        }
+        return appProfile.demos;
+    }));
 
     const greeting = computed(() => {
         const h = new Date().getHours();

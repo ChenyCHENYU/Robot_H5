@@ -1,103 +1,54 @@
+import { computed, onScopeDispose, watch, type Ref } from 'vue';
+import { useEventListener, useResizeObserver } from '@vueuse/core';
 import type { EChartsOption } from 'echarts';
-
-import type { Fn } from '@vueuse/core';
 import { useThemeStore } from '@/store/modules/theme';
 import echarts from './echarts';
 
-export function useECharts(elRef: Ref<HTMLDivElement>, theme: 'light' | 'dark' | 'default' = 'default') {
+export function useECharts(element: Ref<HTMLDivElement | null>, theme: 'light' | 'dark' | 'default' = 'default') {
     const themeStore = useThemeStore();
+    const mode = computed(() => theme === 'default' ? themeStore.themeMode : theme);
+    type ChartOptions = { options: EChartsOption; clear: boolean };
+    let chart: echarts.ECharts | undefined;
+    let chartMode: 'light' | 'dark' | undefined;
+    let requested: ChartOptions | undefined;
+    let applied: ChartOptions | undefined;
 
-    const getThemeMode = computed(() => {
-        return theme === 'default' ? themeStore.getThemeMode : theme;
-    });
-
-    let chartInstance: echarts.ECharts | null = null;
-
-    let resizeFn: Fn = resize;
-
-    const cacheOptions = ref({});
-
-    resizeFn = useDebounceFn(resize, 200);
-
-    const getOptions = computed((): EChartsOption => {
-        if (getThemeMode.value !== 'dark') {
-            return cacheOptions.value;
-        }
-        return {
-            backgroundColor: 'transparent',
-            ...cacheOptions.value,
-        };
-    });
-
-    function initCharts(t = theme) {
-        const el = unref(elRef);
-        if (!el || !unref(el)) {
-            return;
-        }
-
-        chartInstance = echarts.init(el, t);
-
-        useEventListener(window, 'resize', resizeFn);
+    function updateChart(instance: echarts.ECharts, request: ChartOptions, colorMode: 'light' | 'dark', width: number, height: number) {
+        if (instance.getWidth() !== width || instance.getHeight() !== height) instance.resize({ width, height });
+        if (applied === request) return;
+        const { options, clear } = request;
+        instance.setOption(colorMode === 'dark' ? { backgroundColor: 'transparent', ...options } : options, { notMerge: clear });
+        applied = request;
     }
 
-    function setOptions(options: EChartsOption, clear = true) {
-        cacheOptions.value = options;
-        if (unref(elRef)?.offsetHeight === 0) {
-            useTimeoutFn(() => {
-                setOptions(unref(getOptions));
-            }, 30);
-            return;
-        }
-        nextTick(() => {
-            useTimeoutFn(() => {
-                if (!chartInstance) {
-                    initCharts(getThemeMode.value as 'default');
+    function syncChart() {
+        const target = element.value;
+        const colorMode = mode.value;
+        if (chart && (chart.getDom() !== target || chartMode !== colorMode)) dispose();
+        if (!target || !requested) return;
+        const { clientWidth: width, clientHeight: height } = target;
+        if (!width || !height) return;
 
-                    if (!chartInstance) {
-                        return;
-                    }
-                }
-                clear && chartInstance?.clear();
-
-                chartInstance?.setOption(unref(getOptions));
-            }, 30);
-        });
+        chart ??= echarts.init(target, colorMode, { renderer: 'svg' });
+        chartMode = colorMode;
+        updateChart(chart, requested, colorMode, width, height);
     }
 
-    function resize() {
-        chartInstance?.resize();
+    function dispose() {
+        chart?.dispose();
+        chart = undefined;
+        applied = undefined;
     }
 
-    watch(
-        () => getThemeMode.value,
-        theme => {
-            if (chartInstance) {
-                chartInstance.dispose();
-                initCharts(theme as 'default');
-                setOptions(cacheOptions.value);
-            }
-        }
-    );
-
-    tryOnUnmounted(() => {
-        if (!chartInstance) {
-            return;
-        }
-        chartInstance.dispose();
-        chartInstance = null;
-    });
-
-    function getInstance(): echarts.ECharts | null {
-        if (!chartInstance) {
-            initCharts(getThemeMode.value as 'default');
-        }
-        return chartInstance;
-    }
+    if (typeof ResizeObserver === 'function') useResizeObserver(element, syncChart);
+    else useEventListener(window, 'resize', syncChart);
+    watch([element, mode], syncChart, { flush: 'post' });
+    onScopeDispose(dispose);
 
     return {
-        setOptions,
-        resize,
-        echarts,
-        getInstance,
+        setOptions(options: EChartsOption, clear = true) {
+            requested = { options, clear };
+            syncChart();
+        },
     };
 }

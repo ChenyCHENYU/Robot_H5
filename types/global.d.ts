@@ -13,7 +13,7 @@ declare global {
     };
 
     declare interface Window {
-        eruda: any;
+        eruda?: { init(): void; destroy(): void };
         [key: string]: any;
     }
 
@@ -60,6 +60,7 @@ declare global {
     }
 
     interface ViteEnv {
+        VITE_HASH_ROUTE: boolean;
         VITE_ENV: string;
         VITE_PORT: number;
         VITE_PUBLIC_PATH: string;
@@ -89,12 +90,19 @@ declare module 'vue-router' {
         title?: string;
         icon?: string;
         keepAlive?: boolean;
+        /** 权限菜单中的业务入口，详情和表单可沿用其列表入口。 */
+        permissionPath?: string;
+        permissionAction?: { create: string; edit: string };
         /** App/PDA 返回键在这些业务根页退出子应用，而不是继续回退 H5 历史。 */
         mbaseRoot?: boolean;
     }
 }
 
 declare global {
+declare const __APP_PROFILE__: import('../src/config/app-profile').AppProfile;
+declare const __ROBOT_HOST_AUTH__: boolean;
+declare const __ROBOT_ACCOUNT__: boolean;
+declare const __ROBOT_DEMOS__: boolean;
 declare const __BUILD_ID__: {
     application: { id: string; version: string };
     build: { commitSha: string; builtAt: string };

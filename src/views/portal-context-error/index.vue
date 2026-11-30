@@ -1,87 +1,108 @@
 <template>
-    <main class="context-error">
-        <section class="context-error__card">
-            <div class="context-error__icon">!</div>
-            <h1>公司上下文未就绪</h1>
-            <p class="context-error__message">{{ errorMessage }}</p>
-
-            <dl class="context-error__details">
-                <div>
-                    <dt>错误码</dt>
-                    <dd>{{ errorCode }}</dd>
-                </div>
-                <div>
-                    <dt>目标公司</dt>
-                    <dd>{{ companyText }}</dd>
-                </div>
-                <div v-if="endpoint">
-                    <dt>同步接口</dt>
-                    <dd>{{ endpoint }}</dd>
-                </div>
-            </dl>
-
-            <VanButton v-if="canRetry" type="primary" round block :loading="retrying" @click="retry">
-                重新同步
+    <C_StatusPage
+        class="context-error"
+        :label="presentation.label"
+        :icon="presentation.icon"
+        :title="presentation.title"
+        :description="errorMessage"
+    >
+        <template v-if="canRetry || isLocal || portalLink" #actions>
+            <VanButton v-if="canRetry" class="status-page__primary" block :loading="retrying" @click="retry">
+                <i class="i-ph:arrows-clockwise-bold" aria-hidden="true" />
+                {{ errorKind === 'company' ? '重新同步' : '重新校验' }}
             </VanButton>
-            <VanButton class="context-error__back" plain round block @click="backToPortal">
+            <VanButton
+                v-if="isLocal"
+                :class="canRetry ? 'status-page__secondary' : 'status-page__primary'"
+                block
+                @click="backToLogin"
+            >
+                返回登录
+            </VanButton>
+            <VanButton
+                v-else-if="portalLink"
+                tag="a"
+                :href="portalLink"
+                :target="host === 'iframe' ? '_top' : undefined"
+                :class="canRetry ? 'status-page__secondary' : 'status-page__primary'"
+                block
+            >
                 返回移动门户
             </VanButton>
-            <p class="context-error__hint">
-                重试仍失败时，请将错误码、目标公司和同步接口提供给开发人员。
-            </p>
-        </section>
-    </main>
+        </template>
+        <template #details>
+            <p v-if="host === 'app'" class="context-error__hint">请使用门户顶部的返回按钮。</p>
+            <details class="status-page__details">
+                <summary>查看故障信息</summary>
+                <p>错误码：{{ errorCode }}</p>
+                <p>可将错误码提供给管理员排查。</p>
+            </details>
+        </template>
+    </C_StatusPage>
 </template>
 
 <script setup lang="ts">
-    import { computed, ref } from 'vue';
-    import { useRouter } from 'vue-router';
-    import { showFailToast } from 'vant';
-    import { initializeMbaseCompanyContext } from '@/platform/mbase/company-context';
+    import { computed, onMounted, ref, watch } from 'vue';
+    import { useRoute, useRouter } from 'vue-router';
     import { PageEnum } from '@/enums/pageEnum';
+    import { appProfile } from '@/config/app-profile';
     import { usePermissionStoreWidthOut } from '@/store/modules/permission';
     import { useUserStoreWidthOut } from '@/store/modules/user';
+    import { reportPortalPageState } from '@/platform/mbase/page-state';
+    import { getMbaseHost } from '@/platform/mbase/host';
+    import { errorPresentation } from './data';
     import './index.scss';
 
     defineOptions({ name: 'PortalContextError' });
 
     const router = useRouter();
+    const route = useRoute();
     const userStore = useUserStoreWidthOut();
     const retrying = ref(false);
-    const errorCode = computed(() => userStore.companyContextError?.code || 'company_context_unknown');
-    const errorMessage = computed(
-        () => userStore.companyContextError?.message || '未取得有效的公司上下文，请从移动门户重新进入'
-    );
-    const endpoint = computed(() => userStore.companyContextError?.endpoint || '');
-    const canRetry = computed(() => Boolean(userStore.getCompanyId));
-    const companyText = computed(() => {
-        if (!userStore.getCompanyId) return '未获取';
-        return userStore.getCompanyName
-            ? `${userStore.getCompanyName}（${userStore.getCompanyId}）`
-            : userStore.getCompanyId;
-    });
+    const isLocal = appProfile.auth === 'local';
+    const host = getMbaseHost();
+    const portalLink = isLocal || host === 'app' ? '' : getPortalLink();
+    const errorKind = computed(() => userStore.runtimeError?.kind || (userStore.companyContextError ? 'company' : 'auth'));
+    const errorCode = computed(() => userStore.runtimeError?.code || userStore.companyContextError?.code || 'PORTAL_SESSION_REQUIRED');
+    const errorMessage = computed(() => userStore.runtimeError?.message || '请从应用入口重新进入，或重新校验当前会话。');
+    const presentation = computed(() => errorPresentation[errorKind.value]);
+    const canRetry = computed(() => Boolean(userStore.getToken) && (appProfile.auth === 'local' || Boolean(userStore.getCompanyId)));
+
+    function reportState() {
+        void reportPortalPageState({
+            status: errorKind.value === 'permissions' ? 'access-denied' : 'unavailable',
+            title: presentation.value.title, message: errorMessage.value, code: errorCode.value,
+        });
+    }
+    onMounted(reportState);
+    watch(errorCode, reportState);
 
     async function retry() {
         if (retrying.value) return;
         retrying.value = true;
         try {
-            await initializeMbaseCompanyContext({
-                companyId: userStore.getCompanyId,
-                companyName: userStore.getCompanyName,
-            });
-            await userStore.GetUserInfo();
-            const permissionStore = usePermissionStoreWidthOut();
-            permissionStore.resetPermissions();
-            await permissionStore.loadPermissions();
-            await router.replace(PageEnum.BASE_HOME);
-        } catch (error) {
-            showFailToast(error instanceof Error ? error.message : '公司上下文同步失败');
+            const rawTarget = typeof route.query.redirect === 'string' ? route.query.redirect : appProfile.home;
+            const target = rawTarget.startsWith('/') && !rawTarget.startsWith('//') && !rawTarget.startsWith(PageEnum.PORTAL_CONTEXT_ERROR)
+                ? rawTarget : appProfile.home;
+            if (userStore.companyContextStatus === 'error') userStore.setCompanyContextStatus('idle');
+            usePermissionStoreWidthOut().resetPermissions();
+            await router.replace(target);
         } finally {
             retrying.value = false;
         }
     }
 
-    function backToPortal() {
-        window.history.back();
+    function backToLogin() {
+        userStore.clearLocalSession();
+        void router.replace(PageEnum.BASE_LOGIN);
+    }
+
+    function getPortalLink(): string {
+        const origin = String(import.meta.env.VITE_MBASE_ORIGIN || '');
+        try {
+            const portal = new URL(origin);
+            const localPortal = import.meta.env.DEV && portal.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(portal.hostname);
+            return portal.origin === origin && (portal.protocol === 'https:' || localPortal) ? origin : '';
+        } catch { return ''; }
     }
 </script>

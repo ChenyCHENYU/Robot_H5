@@ -3,8 +3,6 @@ export interface IThemeState {
     themeMode: 'light' | 'dark';
     // 系统风格
     themeColor: string;
-    // 系统内置风格
-    themeColorList: string[];
     // 是否开启路由动画
     isPageAnimate: boolean;
     // 路由动画类型
@@ -38,7 +36,7 @@ export const animates = [
     { value: 'scroll-x-reverse-transition', text: '滚动-从右到左' },
 ];
 
-export const themeColorList: string[] = [
+export const themeColorList: readonly string[] = [
     '#5d9dfe',
     '#2d8cf0',
     '#0960bd',
@@ -65,8 +63,6 @@ export const setting: IThemeState = {
     themeMode: 'light',
     // 系统主题色
     themeColor: '#5d9dfe',
-    // 系统内置主题色列表
-    themeColorList,
     // 是否开启路由动画
     isPageAnimate: true,
     // 路由动画类型

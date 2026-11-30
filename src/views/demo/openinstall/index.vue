@@ -10,7 +10,11 @@
                     <p class="oi-page__hero-desc">统一 App 安装 & 唤起方案</p>
                 </div>
             </div>
-            <div class="oi-page__list">
+            <VanLoading v-if="status === 'loading'" role="status">正在加载 OpenInstall</VanLoading>
+            <VanEmpty v-else-if="status === 'error'" image="error" description="OpenInstall 暂时无法使用">
+                <VanButton type="primary" size="small" @click="load">重试</VanButton>
+            </VanEmpty>
+            <div v-else-if="status === 'ready'" class="oi-page__list">
                 <div
                     v-for="action in actions" :key="action.title"
                     class="oi-page__item"
@@ -34,7 +38,9 @@
     import './index.scss';
     import { useOpenInstall } from '@/hooks/useOpeninstall';
 
-    const { openInstall } = useOpenInstall('3rqhu6');
+    defineOptions({ name: 'OpenInstall' });
+
+    const { openInstall, status, load } = useOpenInstall('3rqhu6');
 
     const onInstall = () => openInstall.value?.install();
     const onWakeup = () => openInstall.value?.schemeWakeup();

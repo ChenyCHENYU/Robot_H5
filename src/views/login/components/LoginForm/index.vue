@@ -1,5 +1,5 @@
 <template>
-    <VanForm v-if="getShow" ref="formRef" class="login-form" @submit="handleSubmit">
+    <VanForm v-if="getShow" class="login-form" @submit="handleSubmit">
         <VanField
             v-model="formData.username"
             class="login-form__field"
@@ -102,10 +102,11 @@
 
 <script setup lang="ts">
     import './index.scss';
-    import type { FormInstance } from 'vant';
     import { LoginStateEnum, useFormRules, useLoginState } from '../../useLogin';
     import { useUserStore } from '@/store/modules/user';
     import { getCaptcha } from '@/api/captcha';
+    import { appStorageKey } from '@/utils/auth/session';
+    import { loginAccount } from '@/utils/auth/account';
     import LoginSuccess from '../LoginSuccess/index.vue';
 
     defineOptions({ name: 'LoginForm' });
@@ -116,9 +117,11 @@
     const router = useRouter();
     const route = useRoute();
 
-    const formRef = ref<FormInstance>();
     const loading = ref(false);
-    const rememberedAccount = localStorage.getItem('ROBOT-REMEMBERED-ACCOUNT') || '';
+    const accountKey = appStorageKey('REMEMBERED-ACCOUNT');
+    const legacyAccountKey = 'ROBOT-REMEMBERED-ACCOUNT';
+    const hasLegacyAccount = import.meta.env.VITE_GLOB_APP_ID === 'robot-h5';
+    const rememberedAccount = localStorage.getItem(accountKey) ?? (hasLegacyAccount ? localStorage.getItem(legacyAccountKey) : null) ?? '';
     const rememberMe = ref(!!rememberedAccount);
     const demoMode = String(import.meta.env.VITE_USE_MOCK) === 'true';
     let redirectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -170,43 +173,35 @@
         refreshCaptcha();
     });
 
-    function handleSubmit() {
+    function rememberAccount() {
+        if (rememberMe.value) localStorage.setItem(accountKey, formData.username);
+        else localStorage.removeItem(accountKey);
+        if (hasLegacyAccount) localStorage.removeItem(legacyAccountKey);
+    }
+
+    async function enterApplication() {
+        const redirect = String(route.query.redirect || '/');
+        const toPath = redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/';
+        try { if (!(await router.replace(toPath))) return; }
+        catch { /* 路由加载异常由应用恢复面板处理。 */ }
+        showSuccess.value = false;
+        loading.value = false;
+    }
+
+    async function handleSubmit() {
         if (captchaRefreshing.value || captchaError.value || !captchaId.value || loading.value) return;
-        formRef.value
-            ?.validate()
-            .then(async () => {
-                try {
-                    loading.value = true;
-                    await userStore.Login({
-                        username: formData.username,
-                        password: formData.password,
-                        captchaId: captchaId.value,
-                        captchaCode: formData.captchaCode,
-                    });
-
-                    if (rememberMe.value) localStorage.setItem('ROBOT-REMEMBERED-ACCOUNT', formData.username);
-                    else localStorage.removeItem('ROBOT-REMEMBERED-ACCOUNT');
-
-                    // 显示登录成功过渡动画
-                    nickname.value = userStore.getUserInfo?.nickname || formData.username;
-                    showSuccess.value = true;
-
-                    // 延迟跳转，让动画完整展示
-                    redirectTimer = setTimeout(() => {
-                        const redirect = String(route.query.redirect || '/');
-                        const toPath = redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/';
-                        void router.replace(toPath);
-                    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350);
-                } catch {
-                    // 登录失败刷新验证码
-                    refreshCaptcha();
-                    formData.captchaCode = '';
-                } finally {
-                    loading.value = false;
-                }
-            })
-            .catch(() => {
-                console.error('验证失败');
-            });
+        loading.value = true;
+        try {
+            await loginAccount({ username: formData.username, password: formData.password,
+                captchaId: captchaId.value, captchaCode: formData.captchaCode });
+            rememberAccount();
+            nickname.value = userStore.getUserInfo?.nickname || formData.username;
+            showSuccess.value = true;
+            redirectTimer = setTimeout(enterApplication, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350);
+        } catch {
+            refreshCaptcha();
+            formData.captchaCode = '';
+            loading.value = false;
+        }
     }
 </script>

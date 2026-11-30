@@ -32,11 +32,14 @@
     import './index.scss';
     import { showToast, type FormInstance } from 'vant';
     import { useUserStore } from '@/store/modules/user';
+    import { saveAccountProfile } from '@/utils/auth/account';
+    import { useRouteAccessRecovery } from '@/router/session-navigation';
 
     defineOptions({ name: 'EditNickname' });
 
     const saving = ref(false);
     const router = useRouter();
+    const recoverAccess = useRouteAccessRecovery();
     const userStore = useUserStore();
     const { nickname } = userStore.getUserInfo;
     const formRef = ref<FormInstance>();
@@ -49,14 +52,17 @@
     };
 
     const handleSave = async () => {
-        if (saving.value) return;
+        if (saving.value || !formRef.value) return;
+        const origin = router.currentRoute.value;
+        saving.value = true;
         try {
-            await formRef.value?.validate();
-            saving.value = true;
-            await userStore.UpdateProfile({ nickname: formValue.nickname });
+            await formRef.value.validate();
+            if (router.currentRoute.value !== origin) return;
+            await saveAccountProfile({ nickname: formValue.nickname });
+            if (router.currentRoute.value !== origin) return;
             showToast('昵称已保存');
             await router.replace('/editInfo');
-        } catch { /* 失败保留表单 */ }
+        } catch (error) { recoverAccess(error, origin); }
         finally { saving.value = false; }
     };
 </script>

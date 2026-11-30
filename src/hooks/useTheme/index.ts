@@ -1,29 +1,19 @@
 import { darken, lighten } from '@miracle-web/utils';
 import { useThemeStore } from '@/store/modules/theme';
 import type { ConfigProviderThemeVars } from 'vant';
+import { storeToRefs } from 'pinia';
 
 export function useTheme() {
     const themeStore = useThemeStore();
-
-    const getThemeMode = computed(() => themeStore.themeMode);
-
-    const getThemeColor = computed(() => themeStore.themeColor);
-
-    const getThemeColorList = computed(() => themeStore.themeColorList);
-
-    const getIsPageAnimate = computed(() => themeStore.isPageAnimate);
-
-    const getPageAnimateType = computed(() => themeStore.pageAnimateType);
+    const { getThemeMode } = storeToRefs(themeStore);
 
     const getThemeVars = (): ConfigProviderThemeVars => {
-        const themeColor = unref(getThemeColor);
+        const themeColor = themeStore.getThemeColor;
         const darkenStr = darken(themeColor, 25);
         const lightenStr = lighten(themeColor, 10);
 
         return {
             actionSheetCancelTextColor: themeColor,
-            buttonPrimaryBackground: themeColor,
-            buttonPrimaryBorderColor: themeColor,
             radioCheckedIconColor: themeColor,
             sliderActiveBackground: themeColor,
             cascaderActiveColor: themeColor,
@@ -69,10 +59,6 @@ export function useTheme() {
 
     return {
         getThemeMode,
-        getThemeColor,
-        getThemeColorList,
-        getIsPageAnimate,
-        getPageAnimateType,
         getThemeVars,
         toggleTheme,
     };

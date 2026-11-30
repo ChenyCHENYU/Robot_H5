@@ -1,96 +1,85 @@
-import type { Directive } from 'vue';
+import type { ObjectDirective } from 'vue';
 
-interface ElType extends HTMLElement {
-    parentNode: HTMLElement;
+const dragThreshold = 5;
+const cleanups = new WeakMap<HTMLElement, () => void>();
+type DragEvent = MouseEvent | TouchEvent;
+
+function contact(event: DragEvent, touchId?: number) {
+    if (!('changedTouches' in event)) return event;
+    if (touchId === undefined) return event.touches.length === 1 ? event.changedTouches[0] : undefined;
+    return Array.from(event.changedTouches).find(touch => touch.identifier === touchId);
 }
 
-/**
- * 拖动指令
- * 该指令用于拖动元素
- * v-drag （设置需要拖拽的元素为absolute，其父元素为relative）
- * <button v-drag>拖动我</button>
- */
-const draggable: Directive = {
-    mounted: function (el: ElType) {
-        el.style.cursor = 'move';
+/** v-drag 使用定位容器作为拖动范围。 */
+const draggable: ObjectDirective<HTMLElement> = {
+    mounted(el) {
         el.style.position = 'absolute';
+        el.style.cursor = 'move';
+        el.style.touchAction = 'none';
+        let stopDragging: (() => void) | undefined;
+        let dragged = false;
 
-        function startDrag(e: MouseEvent | TouchEvent, isTouch: boolean) {
-            const startX = isTouch ? (e as TouchEvent).touches[0].pageX : (e as MouseEvent).pageX;
-            const startY = isTouch ? (e as TouchEvent).touches[0].pageY : (e as MouseEvent).pageY;
-            const disX = startX - el.offsetLeft;
-            const disY = startY - el.offsetTop;
+        function startDrag(event: DragEvent) {
+            if ('button' in event && event.button !== 0) return;
+            const container = el.offsetParent;
+            const start = contact(event);
+            if (!start || !(container instanceof HTMLElement)) return;
 
-            // 用于判断是点击还是拖拽
-            let isDragging = false;
-            const dragThreshold = 5; // 5px的拖动阈值
+            stopDragging?.();
+            dragged = false;
+            const { pageX: startX, pageY: startY } = start;
+            const { offsetLeft, offsetTop } = el;
+            const touchId = 'identifier' in start ? start.identifier : undefined;
+            const [moveEvent, endEvent] = touchId === undefined
+                ? ['mousemove', 'mouseup'] as const
+                : ['touchmove', 'touchend'] as const;
 
-            function move(e: MouseEvent | TouchEvent) {
-                const x = isTouch ? (e as TouchEvent).touches[0].pageX : (e as MouseEvent).pageX;
-                const y = isTouch ? (e as TouchEvent).touches[0].pageY : (e as MouseEvent).pageY;
+            const move = (event: DragEvent) => {
+                const point = contact(event, touchId);
+                if (!point) return;
+                const dx = point.pageX - startX;
+                const dy = point.pageY - startY;
+                if (!dragged && Math.max(Math.abs(dx), Math.abs(dy)) <= dragThreshold) return;
+                dragged = true;
+                if (event.cancelable) event.preventDefault();
+                el.style.left = `${Math.max(0, Math.min(offsetLeft + dx, container.clientWidth - el.offsetWidth))}px`;
+                el.style.top = `${Math.max(0, Math.min(offsetTop + dy, container.clientHeight - el.offsetHeight))}px`;
+            };
 
-                // 计算移动距离
-                const moveX = Math.abs(x - startX);
-                const moveY = Math.abs(y - startY);
-
-                // 只有当移动距离超过阈值时才认为是拖拽
-                if (!isDragging && (moveX > dragThreshold || moveY > dragThreshold)) {
-                    isDragging = true;
-                    e.preventDefault(); // 只在确认是拖拽时才阻止默认行为
-
-                    // 阻止父容器滚动
-                    if (e.cancelable) {
-                        e.preventDefault();
-                    }
-                }
-
-                if (isDragging) {
-                    // 阻止父容器滚动
-                    if (e.cancelable) {
-                        e.preventDefault();
-                    }
-
-                    let newX = x - disX;
-                    let newY = y - disY;
-                    const maxX = el.parentNode.offsetWidth - el.offsetWidth;
-                    const maxY = el.parentNode.offsetHeight - el.offsetHeight;
-
-                    if (newX < 0) {
-                        newX = 0;
-                    } else if (newX > maxX) {
-                        newX = maxX;
-                    }
-
-                    if (newY < 0) {
-                        newY = 0;
-                    } else if (newY > maxY) {
-                        newY = maxY;
-                    }
-
-                    requestAnimationFrame(() => {
-                        el.style.left = newX + 'px';
-                        el.style.top = newY + 'px';
-                    });
-                }
+            function endDrag(event: DragEvent) {
+                if (contact(event, touchId)) stopDragging?.();
             }
 
-            function endDrag(e: MouseEvent | TouchEvent) {
-                document.removeEventListener(isTouch ? 'touchmove' : 'mousemove', move);
-                document.removeEventListener(isTouch ? 'touchend' : 'mouseup', endDrag);
-
-                // 如果是点击而非拖拽，则触发元素的点击事件
-                if (!isDragging && (e.target as HTMLElement).click) {
-                    (e.target as HTMLElement).click();
-                }
-            }
-
-            // 阻止父容器滚动
-            document.addEventListener(isTouch ? 'touchmove' : 'mousemove', move, { passive: false });
-            document.addEventListener(isTouch ? 'touchend' : 'mouseup', endDrag);
+            document.addEventListener(moveEvent, move, { passive: false });
+            document.addEventListener(endEvent, endDrag);
+            if (touchId !== undefined) document.addEventListener('touchcancel', endDrag);
+            stopDragging = () => {
+                document.removeEventListener(moveEvent, move);
+                document.removeEventListener(endEvent, endDrag);
+                document.removeEventListener('touchcancel', endDrag);
+                stopDragging = undefined;
+            };
         }
 
-        el.addEventListener('touchstart', e => startDrag(e, true));
-        el.addEventListener('mousedown', e => startDrag(e, false));
+        function suppressDragClick(event: MouseEvent) {
+            if (!dragged || event.detail === 0) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+
+        el.addEventListener('mousedown', startDrag);
+        el.addEventListener('touchstart', startDrag, { passive: true });
+        el.addEventListener('click', suppressDragClick, true);
+        cleanups.set(el, () => {
+            stopDragging?.();
+            el.removeEventListener('mousedown', startDrag);
+            el.removeEventListener('touchstart', startDrag);
+            el.removeEventListener('click', suppressDragClick, true);
+        });
+    },
+    beforeUnmount(el) {
+        cleanups.get(el)?.();
+        cleanups.delete(el);
     },
 };
 

@@ -4,7 +4,7 @@ Robot_H5 `v1.8.0+` 已内置免登参数接收、公司上下文闭环、宿主�
 
 ## 1. 配置目标环境
 
-SIT/UAT/PRE/PRD 都是独立的 integrated 环境条目，统一维护在 `build/environments.json`。以下以 `sit` 条目的 `values` 为例（共享默认值在 `shared` 中）：
+使用 `pnpm build:h5 --profile integrated` 构建子应用。预设由 `build/app-profiles.json` 定义，环境由 `build/environments.json` 定义。以下以 `sit` 条目的 `values` 为例（共享默认值在 `shared` 中）：
 
 ```jsonc
 // build/environments.json → environments.sit.values
@@ -51,7 +51,7 @@ mbase 每次打开子应用都会传入本次选择的 `companyId/companyName`�
   → 进入业务页面并加载当前公司数据
 ```
 
-服务端同步失败或缺少 `companyId` 时会进入“公司上下文未就绪”诊断页，不会带着旧公司状态继续请求。诊断页展示稳定错误码、目标公司和同步接口，可在网络恢复后重新同步。
+服务端同步失败或缺少 `companyId` 时会进入恢复页。后续导航和公司级 API 仍受就绪状态约束。恢复页提供稳定错误码，以及与会话状态相符的重新同步或返回门户操作。
 
 ### 2.1 两种后端模式
 
@@ -70,9 +70,9 @@ export const getInspectionList = (params: Record<string, unknown>) =>
   get('/inspection/list', withMbaseCompanyContext(params));
 ```
 
-`withMbaseCompanyContext` 在独立 H5 中保持原参数不变；在 mbase 集成模式下缺少公司 ID 会直接阻止请求，避免落入默认公司。后端仍必须验证 `portal_token + companyId`，`companyName` 仅用于展示。
+`withMbaseCompanyContext` 在独立 H5 中保持原参数值。在 mbase 集成模式下，公司缺失或未就绪会直接阻止请求。后端仍必须验证会话及公司范围，`companyName` 仅用于展示。
 
-业务持久化缓存必须按公司隔离：
+业务持久化缓存按应用、运行模式、用户及公司隔离：
 
 ```ts
 import { getMbaseCompanyScopedKey } from '@/platform/mbase';
@@ -106,9 +106,11 @@ localStorage.setItem(getMbaseCompanyScopedKey('inspection-draft'), JSON.stringif
 
 - 所有页面配置准确的 `meta.title`。模板在每次 `router.afterEach` 上报，进入和返回都会刷新基座标题。
 - 首页、工作台、底部 Tab 根页配置 `mbaseRoot: true`；详情、编辑、扫码页不要配置。
-- `C_NavBar` 在独立浏览器中正常显示；由 mbase 托管时自动隐藏，避免双头部。
+- `C_NavBar` 在独立浏览器中正常显示。由 mbase 托管时标题和返回交给宿主，`right` 插槽以页内操作行呈现。
 - H5/钉钉由基座头部接管显示与标题；只有 App/PDA 额外启用原生返回双向协议，两者不要混为一谈。
-- 右侧保存/筛选等业务操作不要只放 `C_NavBar` 插槽，应放在页面内容区或独立工具栏。
+- 集成预设默认进入 `/customerArchive`，不显示底部 Tab。在 `build/app-profiles.json` 中可指定其他已启用的业务首页与 Tab。
+- App/PDA 业务根页或无子应用历史的深链接把返回权交给宿主。有子应用历史的详情页才在 H5 内回退。
+- 子应用上报 `mbase-subapp/page:state`（`ready`、`access-denied` 或 `unavailable`）。测试可模拟该协议，发布前仍应覆盖目标 App、PDA 或门户。
 
 ## 4. 拍照、扫码、定位
 

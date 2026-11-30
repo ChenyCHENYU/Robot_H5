@@ -78,7 +78,7 @@
 | ② | **api-spec** | `生成接口规格` / `接口字段说明` | page-spec.json | `docs/api-spec/{module}.md` 数据契约（字段名/类型/约束/示例） |
 | ③ | **api-contract** | `生成接口` / `接口约定` | page-spec.json + api-spec | `src/api/{module}.ts` 前端 API 代码 |
 | ④ | **page-codegen** | `生成页面` / `生成代码` | page-spec + api.ts | 三文件分离（vue + scss + data.ts） |
-| ⑤ | **route-register** | `注册路由` / `添加菜单` | 页面信息 | `modules.ts` / `menu.ts` 追加路由 |
+| ⑤ | **route-register** | `注册路由` / `添加菜单` | 页面信息 | 在 `src/router/modules.mjs` 注册路由，需要时配置应用预设 |
 | ⑥ | **mock-gen** | `生成 Mock` / `补充模拟数据` | data.ts interface | `MOCK_XXX` 常量 + `mock/{module}.ts` 端点 |
 | ⑦ | **convention-audit** | 自动执行（每次代码变更后） | 变更文件 | P0 静默修复 + P1 修复报告 |
 

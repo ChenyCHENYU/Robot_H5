@@ -14,7 +14,7 @@
                             </div>
                         </template>
                         <template #right-icon>
-                            <VanSwitch v-model="followSystem" size="22" />
+                            <VanSwitch v-model="themeStore.followSystem" size="22" />
                         </template>
                     </VanCell>
                     <VanCell center title="暗黑模式" class="theme-page__cell">
@@ -24,7 +24,7 @@
                             </div>
                         </template>
                         <template #right-icon>
-                            <VanSwitch v-model="toggleTheme" size="22" :disabled="followSystem" />
+                            <VanSwitch v-model="toggleTheme" size="22" :disabled="themeStore.followSystem" />
                         </template>
                     </VanCell>
                 </div>
@@ -37,31 +37,30 @@
                     <button
                         type="button"
                         :aria-label="`主题色 ${item}`"
-                        :aria-pressed="item === themeStore.themeColor"
-                        v-for="(item, index) in themeStore.themeColorList"
-                        :key="index"
+                        :aria-pressed="item === themeStore.getThemeColor"
+                        v-for="item in themeColorList"
+                        :key="item"
                         class="theme-page__color-dot"
                         :style="{ background: item }"
-                        @click="togTheme(item)"
+                        @click="themeStore.themeColor = item"
                     >
                         <i
-                            v-show="item === themeStore.themeColor"
+                            v-show="item === themeStore.getThemeColor"
                             class="i-ph:check-bold"
-                            style="color: var(--ds-text-on-accent); font-size: 16px"
                         />
                     </button>
                 </div>
                 <!-- 主题色预览卡片 -->
-                <div class="theme-page__preview" :style="{ '--preview-color': themeStore.themeColor }">
+                <div class="theme-page__preview" :style="{ '--preview-color': themeStore.getThemeColor }">
                     <div class="theme-page__preview-shine" />
                     <div class="theme-page__preview-header">
                         <div class="theme-page__preview-dot" />
                         <span class="theme-page__preview-title">预览效果</span>
                     </div>
                     <div class="theme-page__preview-row">
-                        <VanButton size="small" :color="themeStore.themeColor" round>主要按钮</VanButton>
-                        <VanButton size="small" :color="themeStore.themeColor" round plain>次要按钮</VanButton>
-                        <VanTag :color="themeStore.themeColor" round size="medium">标签</VanTag>
+                        <VanButton size="small" type="primary" round>主要按钮</VanButton>
+                        <VanButton size="small" type="primary" round plain>次要按钮</VanButton>
+                        <VanTag :color="themeStore.getThemeColor" round size="medium">标签</VanTag>
                     </div>
                 </div>
             </div>
@@ -140,21 +139,12 @@
     import './index.scss';
     import { useThemeStore } from '@/store/modules/theme';
     import { useTheme } from '@/hooks/useTheme';
-    import { animates as animateOptions } from '@/utils/const/theme';
+    import { animates as animateOptions, themeColorList } from '@/utils/const/theme';
 
     const { toggleTheme } = useTheme();
     const themeStore = useThemeStore();
 
     defineOptions({ name: 'ThemeSetting' });
-    const followSystem = computed({
-        get: () => themeStore.followSystem,
-        set: value => themeStore.setFollowSystem(value),
-    });
-    // ---- 主题色 ----
-    function togTheme(color: string) {
-        themeStore.themeColor = color;
-    }
-
     // ---- 字体大小 ----
     const fontScale = ref(themeStore.fontScale * 100);
     const fontScaleLabel = computed(() => {

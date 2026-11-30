@@ -1,18 +1,19 @@
 <template>
     <VanPullRefresh
-        v-model="isRefreshing"
+        :model-value="isRefreshing"
         class="c-table"
         :disabled="disablePullRefresh || isLoading"
         @refresh="handleRefresh"
     >
         <VanList
             :loading="isLoading"
-            v-model:error="isError"
+            :error="isError"
             :finished="isFinished"
             :immediate-check="false"
             error-text="加载失败，点击重试"
             finished-text="没有更多了"
             @load="handleLoad"
+            @update:error="retryLoad"
         >
             <!-- 空状态 -->
             <template v-if="!data.length && !isLoading && !isRefreshing" #default>
@@ -127,7 +128,7 @@
      * C_Table — 移动端配置驱动列表/表格组件
      */
     import './index.scss';
-    import { usePagination } from '@/hooks/usePagination';
+    import { usePagination, type PageLoad } from '@/hooks/usePagination';
     import type { TagType, TableOperation, TableColumn, CTableInstance } from '#/Table/type';
 
     defineOptions({ name: 'C_Table' });
@@ -152,6 +153,8 @@
             disablePullRefresh?: boolean;
             /** 每页大小 */
             pageSize?: number;
+            /** 完成后推进页码；组件用完成结果管理加载和重试。 */
+            loadPage?: (page: number, pageSize: number, refresh: boolean) => void | Promise<void>;
             /** 行内操作按钮 */
             operations?: TableOperation<T>[];
             /** 空状态描述文字 */
@@ -182,33 +185,57 @@
 
     // ── 内部状态 ─────────────────────────────────────────────
 
-    const pagination = usePagination(props.data.length ? Math.ceil(props.data.length / props.pageSize) : 0);
-    const { refreshing: isRefreshing, loading: isLoading, error: isError } = pagination;
+    const pageFromData = () => Math.ceil(props.data.length / props.pageSize);
+    const pagination = usePagination(pageFromData());
+    const { refreshing: isRefreshing } = pagination;
+    const isLoading = computed(() => pagination.loading.value || (!props.loadPage && props.loading));
+    const isError = computed(() => !isLoading.value && (pagination.error.value || (!props.loadPage && props.error)));
     const isFinished = computed(() => props.finished || (props.total > 0 && props.data.length >= props.total));
-    watch(() => props.loading, value => {
-        if (value) isLoading.value = true;
-        else if (props.error) pagination.fail();
-        else pagination.succeed();
-    }, { immediate: true });
-    watch(() => props.error, value => { if (value) pagination.fail(); }, { immediate: true });
-    // 父组件首次加载第一屏后同步页码，避免上拉又加载第 1 页。
-    watch(() => props.data.length, length => {
-        if (!pagination.pending.value && !props.loading && length) pagination.page.value = Math.ceil(length / props.pageSize);
+
+    function settleLegacy(request: PageLoad) {
+        if (props.loading) return;
+        if (props.error) pagination.fail(request);
+        else pagination.succeed(request);
+    }
+
+    watch(() => props.loading, () => {
+        const request = pagination.active.value;
+        if (request && !props.loadPage) settleLegacy(request);
     });
-    const handleRefresh = () => { if (pagination.start(true)) emit('refresh'); };
-    const handleLoad = () => {
-        if (isFinished.value) return;
-        const page = pagination.start();
-        if (page) emit('load', page, props.pageSize);
-    };
+    watch(pageFromData, page => pagination.syncPage(page));
+
+    async function load(refresh = false) {
+        if (isLoading.value) return;
+        const request = pagination.start(refresh);
+        if (!request) return;
+        if (props.loadPage) {
+            try {
+                await props.loadPage(request.page, props.pageSize, request.refresh);
+                pagination.succeed(request);
+            } catch {
+                pagination.fail(request);
+            }
+            return;
+        }
+
+        if (request.refresh) emit('refresh');
+        else emit('load', request.page, props.pageSize);
+        // 同步完成的调用方可能在同一轮渲染内改回 loading=false。
+        await nextTick();
+        settleLegacy(request);
+    }
+    const handleRefresh = () => { void load(true); };
+    const handleLoad = () => { if (!isFinished.value) void load(); };
+    const retryLoad = () => { void load(); };
+    onBeforeUnmount(pagination.reset);
     defineExpose<CTableInstance>({ refresh: handleRefresh });
 
     // ── 辅助计算 ─────────────────────────────────────────────
 
     /** 主标题列 */
-    const primaryColumn = computed(() => props.columns.find((c) => c.primary));
+    const primaryColumn = computed(() => props.columns.find(c => c.primary && !c.hidden));
     /** 副标题列 */
-    const secondaryColumn = computed(() => props.columns.find((c) => c.secondary));
+    const secondaryColumn = computed(() => props.columns.find(c => c.secondary && !c.hidden));
     /** meta 信息列（显示在卡片底部） */
     const metaColumns = computed(() =>
         props.columns.filter((c) => c.meta && !c.primary && !c.secondary && !c.hidden),

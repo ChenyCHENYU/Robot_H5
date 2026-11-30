@@ -1,72 +1,25 @@
 import type { RouteRecordRaw } from 'vue-router';
+import { appProfile } from '@/config/app-profile';
+import { RootRoute } from './base';
 
-const Layout = () => import('@/layout/index.vue');
+export function createPageRoutes(routes: RouteRecordRaw[]): RouteRecordRaw[] {
+    const { home, tabs } = appProfile;
+    if (tabs.length === 0) return [RootRoute, ...routes];
 
-const menuRouteList: Array<RouteRecordRaw> = [
-    {
+    const byPath = new Map(routes.map(route => [route.path, route]));
+    const children = tabs.map(path => {
+        const route = byPath.get(path);
+        if (!route) throw new Error(`Tab 路由未启用：${path}`);
+        byPath.delete(path);
+        return { ...route, meta: { keepAlive: false, ...route.meta } };
+    });
+
+    return [{
         path: '/',
         name: 'MainLayout',
         meta: { title: 'Robot H5', keepAlive: true },
-        redirect: '/dashboard',
-        component: Layout,
-        children: [
-            {
-                path: '/dashboard',
-                name: 'DashboardPage',
-                meta: {
-                    title: '首页',
-                    icon: 'ph:house-bold',
-                    keepAlive: true,
-                    mbaseRoot: true,
-                },
-                component: () => import('@/views/dashboard/index.vue'),
-            },
-            {
-                path: '/demo',
-                name: 'DemoPage',
-                meta: {
-                    title: '组件',
-                    icon: 'ph:squares-four-bold',
-                    keepAlive: false,
-                    mbaseRoot: true,
-                },
-                component: () => import('@/views/demo/index.vue'),
-            },
-            {
-                path: '/template',
-                name: 'TemplatePage',
-                meta: {
-                    title: '模板',
-                    icon: 'ph:browsers-bold',
-                    keepAlive: false,
-                    mbaseRoot: true,
-                },
-                component: () => import('@/views/template/index.vue'),
-            },
-            {
-                path: '/hooks',
-                name: 'HooksPage',
-                meta: {
-                    title: '能力',
-                    icon: 'ph:atom-bold',
-                    keepAlive: false,
-                    mbaseRoot: true,
-                },
-                component: () => import('@/views/hooks/index.vue'),
-            },
-            {
-                path: '/mine',
-                name: 'Mine',
-                meta: {
-                    title: '我的',
-                    icon: 'ph:user-bold',
-                    keepAlive: false,
-                    mbaseRoot: true,
-                },
-                component: () => import('@/views/mine/index.vue'),
-            },
-        ],
-    },
-];
-
-export default menuRouteList;
+        redirect: home,
+        component: () => import('@/layout/index.vue'),
+        children,
+    }, ...byPath.values()];
+}

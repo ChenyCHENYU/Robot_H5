@@ -1,24 +1,15 @@
-import DisableDevtool from 'disable-devtool';
-import { useEnv } from '@/hooks/useEnv';
-
-const { getEnvMode } = useEnv();
-
-/**
- * 禁用web开发者工具
- * 具体参考 https://github.com/theajack/disable-devtool/blob/master/README.cn.md
- * 生产环境 绕过禁用 http://127.0.0.1:5173/?vvtk=vite_vue3  可自行配置tkName的key 和 md5的原始值
- */
-export const useDevtool = () => {
-    if (getEnvMode() == 'production') {
-        DisableDevtool({
-            md5: 'bba8318a4b4a5ba44aec00e06ebf5409',
-            url: 'about:blank',
-            tkName: 'vvtk',
-            timeOutUrl: 'about:blank',
-            ondevtoolopen(type, next) {
-                alert(`当前页面禁止打开开发者模式${type}`);
-                next();
-            },
+/** 调试限制是项目显式选择的体验策略，不能承担鉴权或安全边界。 */
+export async function useDevtool(options: { enabled?: boolean } = {}): Promise<void> {
+    if (!options.enabled || !import.meta.env.PROD) return;
+    try {
+        const { default: disableDevtool } = await import('disable-devtool');
+        disableDevtool({
+            disableMenu: false,
+            // 允许项目观察状态，但不关闭页面、阻塞弹窗或跳转 about:blank。
+            ondevtoolopen() { console.warn('[diagnostics] 开发者工具已打开'); },
         });
+    } catch {
+        // 诊断增强不可阻断业务启动。
+        console.warn('[diagnostics] 调试策略加载失败');
     }
-};
+}
