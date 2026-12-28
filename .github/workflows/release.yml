@@ -1,22 +1,109 @@
-# 自动发版 — 基于 release-please
-# push 到 main → release-please 创建/更新 PR → 合并 PR 后自动发布版本
+# Release Please 使用 GITHUB_TOKEN 生成的 Release 不会再次触发发布事件。
+# 直接消费它的输出。手工发布的正式 Release 和 main 上的补发共用相同检查。
 name: Release Please
 
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要补发的正式 H5 标签，例如 v1.7.1
+        required: true
+        type: string
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
 
 jobs:
   release-please:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      tag: ${{ steps.release.outputs.release_created == 'true' && steps.release.outputs.tag_name || github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: googleapis/release-please-action@v4
+        if: github.event_name == 'push'
+        id: release
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: 确认手工选择的版本
+        if: github.event_name != 'push'
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+
+  verify-template:
+    needs: release-please
+    if: >-
+      github.repository == 'ChenyCHENYU/Robot_H5' &&
+      needs.release-please.outputs.tag != '' && vars.JH4J_CLI_VERSION != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+      cli: ${{ steps.verify.outputs.cli }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - id: verify
+        name: 从标签打包并使用空缓存验证安装与构建
+        env:
+          CLI: ${{ vars.JH4J_CLI_VERSION }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          [[ "$CLI" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "cli=$CLI" >> "$GITHUB_OUTPUT"
+          cd "$RUNNER_TEMP"
+          npm install --ignore-scripts --no-audit --no-fund --prefix tools "@agile-team/jh4j-cloud-cli@$CLI"
+          node tools/node_modules/@agile-team/jh4j-cloud-cli/scripts/release-template.mjs h5 "$TAG" "$GITHUB_WORKSPACE"
+
+  publish-template:
+    needs: [release-please, verify-template]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: publish-jh4j-h5-template
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 核对摘要并发布 H5 模板
+        env:
+          CLI: ${{ needs.verify-template.outputs.cli }}
+          DIGEST: ${{ needs.verify-template.outputs.digest }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          [[ "$CLI" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$DIGEST" =~ ^[0-9a-f]{128}$ ]]
+          cd "$RUNNER_TEMP"
+          npm install --global --ignore-scripts npm@11.21.0
+          npm install --ignore-scripts --no-audit --no-fund --prefix tools "@agile-team/jh4j-cloud-cli@$CLI"
+          node tools/node_modules/@agile-team/jh4j-cloud-cli/scripts/release-template.mjs h5 "$TAG" "$GITHUB_WORKSPACE" --publish "$DIGEST"
