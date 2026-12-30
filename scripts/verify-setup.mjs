@@ -24,7 +24,7 @@ async function fixture(name) {
     return directory;
 }
 async function snapshot(directory) {
-    const files = ['project.config.json', 'package.json', 'build/environments.json', 'index.html', 'README.md', '.npmrc', ...protectedFiles];
+    const files = ['project.config.json', 'src/brand.config.json', 'package.json', 'build/environments.json', 'index.html', 'README.md', '.npmrc', ...protectedFiles];
     return Promise.all(files.map(async file => [file, await digest(path.join(directory, file))]));
 }
 try {
@@ -114,7 +114,9 @@ try {
         for (const script of ['lint', 'lint:check', 'type-check']) assert.ok(pkg.scripts[script]);
         for (const file of protectedFiles) assert.equal(await digest(path.join(directory, file)), before.get(file), `${file} 必须原样保留`);
         assert.deepEqual(pkg.devDependencies, JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).devDependencies);
-        assert.match(await readFile(path.join(directory, 'index.html'), 'utf8'), /Safe &lt;Mobile&gt; &amp; &quot;App&quot; \$&/);
+        const brand = JSON.parse(await readFile(path.join(directory, 'src/brand.config.json'), 'utf8'));
+        assert.equal(brand.title, 'Safe <Mobile> & "App" $&');
+        assert.match(await readFile(path.join(directory, 'index.html'), 'utf8'), /__ROBOT_BRAND_TITLE__/);
         run(directory, 'scripts/validate-template.mjs');
         const testSettings = JSON.parse(run(directory, '--input-type=module', ['-e',
             'import { appTestSettings, appTestUrl } from "./tests/support/settings.mjs"; console.log(JSON.stringify({ ...appTestSettings, appTestUrl }));',

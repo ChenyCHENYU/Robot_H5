@@ -1,6 +1,11 @@
 {
   "$schema": "./template-manifest.schema.json",
   "schemaVersion": 1,
+  "robotCli": {
+    "version": 1,
+    "platform": "h5",
+    "brandMode": "native-v1"
+  },
   "id": "mobile.robot-h5",
   "name": "JH4J 移动端 H5 模板",
   "description": "基于 Vue 3、Vite 7、Vant 4 和 TypeScript 的企业级移动端 H5 模板",

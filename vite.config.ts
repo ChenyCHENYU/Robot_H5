@@ -1,3 +1,4 @@
+import { robotBrandPlugin } from './vite.config.brand.ts';
 import { fontScalePlugin } from './build/vite/plugin/fontScale';
 import { localIconsPlugin } from './build/vite/plugin/localIcons';
 import { defineConfig, type UserConfig, type ConfigEnv, type Plugin } from 'vite';
@@ -184,7 +185,7 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
     return {
         base: VITE_PUBLIC_PATH,
         root,
-        plugins: [localIconsPlugin(), ...createVitePlugins(viteEnv, isBuild), createBuildIdentityPlugin(buildIdentity, profile)],
+        plugins: [robotBrandPlugin(), localIconsPlugin(), ...createVitePlugins(viteEnv, isBuild), createBuildIdentityPlugin(buildIdentity, profile)],
         resolve: {
             alias: [
                 {
