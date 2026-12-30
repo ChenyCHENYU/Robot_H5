@@ -145,6 +145,19 @@ flowchart LR
     Core --> Host[App / PDA / wl-mbase]
 ```
 
+## 项目品牌
+
+移动端直接读取 `src/brand.config.json`，克隆仓库和使用 Robot CLI 创建项目均可配置。默认标题为 **Robot H5**。
+
+| 字段 | 用途 |
+| --- | --- |
+| `title` | 加载页、登录页产品名。业务页面标题仍由路由和宿主管理 |
+| `subtitle` | 登录页副标题 |
+| `logo` | 本地图片。将文件放入 `public/brand/logo.svg` 后填 `brand/logo.svg` |
+| `copyright` | 页脚文字 |
+
+标题必填。其余字段留空沿用原有文案和图案。修改后重启开发服务，部署前重新构建。Logo 路径无需填写域名或部署前缀。
+
 ## 接入业务
 
 ### 页面与路由

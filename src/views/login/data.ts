@@ -1,9 +1,11 @@
+import { robotBrand } from '@/robot-brand';
+
 export const appVersion = __APP_INFO__.pkg.version;
 export const currentYear = new Date().getFullYear();
 
 /** 顺序与 LoginStateEnum 一致。 */
 export const loginHeadings = [
-    { title: '欢迎回来', subtitle: '登录你的 Robot 账户，开始新的工作' },
+    { title: '欢迎回来', subtitle: robotBrand.title === 'Robot H5' ? '登录你的 Robot 账户，开始新的工作' : '登录你的账户，开始新的工作' },
     { title: '创建账号', subtitle: '填写账号信息，开启移动工作空间' },
     { title: '找回密码', subtitle: '验证账号信息，重新设置你的密码' },
 ];

@@ -12,14 +12,14 @@
         <meta name="HandheldFriendly" content="true" />
         <meta name="MobileOptimized" content="320" />
         <meta name="msapplication-tap-highlight" content="no" />
-        <meta name="apple-mobile-web-app-title" content="Robot H5" />
+        <meta name="apple-mobile-web-app-title" content="__ROBOT_BRAND_TITLE__" />
         <meta name="format-detection" content="telephone=yes" />
         <meta http-equiv="Expires" content="0" />
         <meta http-equiv="Pragma" content="no-cache" />
         <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
         <meta http-equiv="Cache" content="no-cache" />
         <meta name="full-screen" content="yes" />
-        <title> <%= title %> </title>
+        <title>__ROBOT_BRAND_TITLE__</title>
         <!-- 同步初始化主题（不等 DOMContentLoaded） -->
         <script>
             (function() {
@@ -431,7 +431,7 @@
 
     <body>
         <!-- App Shell 加载屏（独立于 #app，Vue 挂载后平滑退出） -->
-        <div id="app-shell" role="status" aria-label="Robot H5 正在加载">
+        <div id="app-shell" role="status" aria-label="__ROBOT_BRAND_TITLE__ 正在加载">
             <!-- 环境光晕 -->
             <div class="shell-ambient" aria-hidden="true">
                 <div class="shell-blob shell-blob--1"></div>
@@ -443,7 +443,7 @@
                 <div class="shell-logo-wrap">
                     <%- shellLogo %>
                 </div>
-                <div class="shell-brand">Robot H5</div>
+                <div class="shell-brand">__ROBOT_BRAND_TITLE__</div>
                 <div class="shell-dots" aria-hidden="true">
                     <span></span><span></span><span></span>
                 </div>
@@ -451,7 +451,7 @@
             <!-- 底部 -->
             <div class="shell-footer">
                 <div class="shell-footer-line"></div>
-                <div class="shell-footer-text">Powered by Robot</div>
+                <div class="shell-footer-text">__ROBOT_BRAND_FOOTER__</div>
             </div>
         </div>
 

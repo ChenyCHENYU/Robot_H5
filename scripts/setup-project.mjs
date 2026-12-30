@@ -84,8 +84,6 @@ function portalOrigin(value, previousOrigin, nextOrigin, label, httpsOnly = fals
   return origin === previousOrigin ? nextOrigin : origin;
 }
 
-const escapeHtml = value => value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-
 function disableGitTooling(pkg) {
   const next = structuredClone(pkg);
   delete next.scripts?.prepare;
@@ -188,8 +186,12 @@ export async function createSetupPlan(projectRoot, options = {}, suppliedInput) 
     ["build/environments.json", json(nextEnvironment)],
     [".npmrc", ["# 由 Robot H5 模板初始化脚本生成", "auto-install-peers=true", "strict-peer-dependencies=false", `registry=${npmRegistry}/`, `@jhlc:registry=${jhlcRegistry}/`, "save-exact=true", ""].join("\n")]
   ]);
-  const indexFile = path.join(projectRoot, "index.html");
-  if (existsSync(indexFile)) files.set("index.html", (await readFile(indexFile, "utf8")).replace(/<div class="shell-brand">.*?<\/div>/, () => `<div class="shell-brand">${escapeHtml(title)}</div>`));
+  // Robot CLI 自己处理 --no-brand。直接初始化时同步名称，保留用户配置的其余品牌字段。
+  if (options["created-by"] !== "robot-cli") {
+    const brandPath = "src/brand.config.json";
+    const brand = await readJson(path.join(projectRoot, brandPath));
+    files.set(brandPath, json({ ...brand, title }));
+  }
   const readmeFile = path.join(projectRoot, "README.md");
   if (existsSync(readmeFile)) files.set("README.md", (await readFile(readmeFile, "utf8")).replace(/^# .+$/m, `# ${projectName}`));
   files.set(".jhlc/project.json", json({

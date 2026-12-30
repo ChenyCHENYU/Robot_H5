@@ -16,13 +16,16 @@
         </div>
 
         <footer class="login-page__footer">
-            <span class="login-page__footer-text">© {{ currentYear }} CHENY · Robot H5 · v{{ appVersion }}</span>
+            <span class="login-page__footer-text">
+                {{ robotBrand.copyright || `© ${currentYear} CHENY · ${robotBrand.title} · v${appVersion}` }}
+            </span>
         </footer>
     </div>
 </template>
 
 <script setup lang="ts">
     import './index.scss';
+    import { robotBrand } from '@/robot-brand';
     import LoginTitle from './components/LoginTitle/index.vue';
     import LoginForm from './components/LoginForm/index.vue';
     import ForgetPasswordForm from './components/ForgetPasswordForm/index.vue';
