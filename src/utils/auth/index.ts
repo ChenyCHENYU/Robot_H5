@@ -1,3 +1,4 @@
+import type { RouteLocationNormalized } from 'vue-router';
 import { appProfile } from '@/config/app-profile';
 import { appStorageKey } from './session';
 import { MBASE_PORTAL_SESSION_KEY, postMbaseMessage } from '@robot-h5/core/bridge';
@@ -9,10 +10,25 @@ export function isIntegratedMode(): boolean {
     return appProfile.mode === 'integrated';
 }
 
+function hashSearch(hash: string) {
+    const index = hash.indexOf('?');
+    return index < 0 ? '' : hash.slice(index + 1);
+}
+
+function stripPortalHash(hash: string) {
+    const search = hashSearch(hash);
+    if (!search) return hash;
+    const keep = search.split('&').filter(part => {
+        const field = new URLSearchParams(part);
+        return !portalHandoffKeys.some(key => field.has(key));
+    });
+    return hash.slice(0, hash.indexOf('?')) + (keep.length ? '?' + keep.join('&') : '');
+}
+
 /** 普通 query 优先于 hash query，companyName 仅供展示。 */
 export function readPortalHandoff() {
     const search = new URLSearchParams(window.location.search);
-    const hash = new URLSearchParams(window.location.hash.split('?')[1]);
+    const hash = new URLSearchParams(hashSearch(window.location.hash));
     const read = (key: (typeof portalHandoffKeys)[number]) => search.get(key) || hash.get(key) || '';
     return { token: read('portal_token'), companyId: read('companyId'), companyName: read('companyName') };
 }
@@ -49,15 +65,20 @@ export function isFromPortal(): boolean {
  */
 function omitPortalParams(url: URL): string {
     for (const key of portalHandoffKeys) url.searchParams.delete(key);
-    const [hashPath, hashQuery = ''] = url.hash.split('?');
-    if (hashQuery) {
-        const hashParams = new URLSearchParams(hashQuery);
-        for (const key of portalHandoffKeys) hashParams.delete(key);
-        const cleanHashQuery = hashParams.toString();
-        url.hash = `${hashPath}${cleanHashQuery ? `?${cleanHashQuery}` : ''}`;
-    }
     const search = url.searchParams.toString();
-    return url.pathname + (search ? `?${search}` : '') + url.hash;
+    return url.pathname + (search ? `?${search}` : '') + stripPortalHash(url.hash);
+}
+
+/** 守卫完成后 Router 会再次写入地址栏，必须同时清理原始路由的 query 和 hash。 */
+export function getPortalRedirect(to: RouteLocationNormalized) {
+    // to.hash 已经解码，参数值里的 %26 会变成分隔符。先在原始地址剔除交接值，再交给路由编码。
+    const rawHash = to.hash ? to.fullPath.slice(to.fullPath.indexOf('#')) : '';
+    if (!('portal_token' in to.query) && !new URLSearchParams(hashSearch(rawHash)).has('portal_token')) return;
+    const query = { ...to.query };
+    for (const key of portalHandoffKeys) delete query[key];
+    let hash = stripPortalHash(rawHash);
+    try { hash = decodeURIComponent(hash); } catch { /* 异常编码只保留已脱敏的业务片段 */ }
+    return { path: to.path, query, hash, replace: true };
 }
 
 /** 保留恢复业务页所需的 query/hash，移除门户交接参数。 */

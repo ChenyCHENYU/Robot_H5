@@ -120,7 +120,7 @@
     import { showToast } from 'vant';
     import { updateCustomer } from '@/api/customer';
     import { usePermission } from '@/hooks/usePermission';
-    import { STATUS_MAP, CATEGORY_MAP } from './data';
+    import { STATUS_MAP, CATEGORY_MAP, hasCustomerId, unconfirmedSave } from './data';
     import { useCustomerRecord } from './useCustomerRecord';
 
     defineOptions({ name: 'CustomerDetail' });
@@ -141,6 +141,10 @@
         try {
             const updated = await updateCustomer(record.id, { action });
             if (router.currentRoute.value !== origin || customer.value !== record) return;
+            if (!hasCustomerId(updated, record.id)) {
+                showToast(unconfirmedSave);
+                return;
+            }
             customer.value = updated;
             showToast('客户状态已更新');
         } catch (error) { recoverAccess(error, origin); }

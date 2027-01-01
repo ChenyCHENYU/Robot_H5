@@ -37,6 +37,37 @@ async function mockBackend(page: Page, baseURL: string) {
     });
 }
 
+test('独立用户上传失败只请求一次，缺少图片地址时不更新头像', async ({ page, baseURL }) => {
+    test.skip(profile !== 'standalone', '独立预设的头像上传');
+    await mockBackend(page, baseURL!);
+    let uploads = 0;
+    let saves = 0;
+    await page.route('**/upload', route => {
+        uploads++;
+        return route.fulfill(uploads === 1 ? { status: 503, body: '' } : { json: { url: '  ' } });
+    });
+    await page.route('**/user/profile', route => {
+        saves++;
+        return route.abort();
+    });
+    await page.goto('login');
+    await page.getByPlaceholder('用户名', { exact: true }).fill('preview');
+    await page.getByPlaceholder('密码', { exact: true }).fill('preview-password');
+    await page.getByPlaceholder('验证码', { exact: true }).fill('1234');
+    await page.getByRole('button', { name: '登录', exact: true }).click();
+    await expect(page.locator('.dashboard__name')).toHaveText('Preview User');
+    await page.goto('editUserInfo');
+    const input = page.locator('.edit-info-page__avatar-hero input[type=file]');
+    const file = { name: 'avatar.png', mimeType: 'image/png', buffer: Buffer.from('test-avatar') };
+    await input.setInputFiles(file);
+    await expect(page.getByText('图片上传失败，请重试')).toBeVisible();
+    expect(uploads).toBe(1);
+    await input.setInputFiles(file);
+    await expect(page.getByText('未收到图片地址，头像或封面未更新')).toBeVisible();
+    expect(uploads).toBe(2);
+    expect(saves).toBe(0);
+});
+
 test('正式产物按预设和部署前缀启动，入口资源可用', async ({ page, request, baseURL }) => {
     const errors: string[] = [];
     const missingAssets: string[] = [];

@@ -119,6 +119,8 @@
         TAB_LIST,
         STATUS_MAP,
         CATEGORY_MAP,
+        hasCustomerId,
+        unconfirmedSave,
         type Customer,
     } from './data';
 
@@ -135,8 +137,15 @@
         if (loading.value) return;
         const origin = router.currentRoute.value;
         loading.value = true; failed.value = false;
-        try { customers.value = await getCustomerList(); }
-        catch (error) { failed.value = true; recoverAccess(error, origin); }
+        try {
+            const rows = await getCustomerList();
+            if (!Array.isArray(rows) || rows.some(row => !hasCustomerId(row))) throw new Error('客户列表数据不完整');
+            customers.value = rows;
+        } catch (error) {
+            customers.value = [];
+            failed.value = true;
+            recoverAccess(error, origin);
+        }
         finally { loading.value = false; }
     }
     onMounted(load);
@@ -153,11 +162,8 @@
         }
         if (searchText.value.trim()) {
             const kw = searchText.value.trim().toLowerCase();
-            list = list.filter(
-                (c) =>
-                    c.name.toLowerCase().includes(kw) ||
-                    c.code.toLowerCase().includes(kw) ||
-                    c.contactName.includes(kw),
+            list = list.filter(c =>
+                [c.name, c.code, c.contactName].some(value => String(value ?? '').toLowerCase().includes(kw)),
             );
         }
         return list;
@@ -169,10 +175,14 @@
         const origin = router.currentRoute.value;
         busy.value = true;
         try {
-            await updateCustomer(row.id, { action: 'convert' });
+            const updated = await updateCustomer(row.id, { action: 'convert' });
             if (router.currentRoute.value !== origin) return;
+            if (!hasCustomerId(updated, row.id)) {
+                showToast(unconfirmedSave);
+                return;
+            }
             await load();
-            if (router.currentRoute.value === origin) showToast('客户已转化');
+            if (router.currentRoute.value === origin && !failed.value) showToast('客户已转化');
         } catch (error) { recoverAccess(error, origin); }
         finally { busy.value = false; }
     };
@@ -186,7 +196,7 @@
             await deleteCustomer(row.id);
             if (router.currentRoute.value !== origin) return;
             await load();
-            if (router.currentRoute.value === origin) showToast('客户已作废');
+            if (router.currentRoute.value === origin && !failed.value) showToast('客户已作废');
         } catch (error) { recoverAccess(error, origin); }
         finally { busy.value = false; }
     };

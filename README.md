@@ -5,21 +5,56 @@
   <p><strong>一套移动应用底座，连接页面、业务与设备能力。</strong></p>
   <p>Vue 3 · TypeScript · Vite · Vant · UnoCSS · Pinia</p>
   <p>
+    <a href="https://www.roboth5.top/">在线演示</a> ·
     <a href="#快速开始">快速开始</a> ·
+    <a href="#选择使用场景">运行方式</a> ·
     <a href="#你能做什么">能力地图</a> ·
-    <a href="#项目结构">项目结构</a> ·
+    <a href="#项目品牌">项目品牌</a> ·
     <a href="#接入业务">接入业务</a> ·
+    <a href="#开发与发布">验证与发布</a> ·
     <a href="#文档导航">文档导航</a>
   </p>
 </div>
 
 ## 项目定位
 
-Robot H5 是企业移动端 Vue 应用模板，面向独立浏览器、App/PDA WebView 和 wl-mbase 子应用。页面使用同一套组件与设计令牌，拍照、扫码、定位等能力由 `@robot-h5/core` 适配运行平台。
+Robot H5 是企业移动端 Vue 应用模板。它提供登录、路由、权限、表单和业务示例，可独立运行，也可嵌入 wl-mbase、App 或 PDA 的 WebView。拍照、扫码和定位交由 [Robot H5 Core](https://github.com/ChenyCHENYU/Robot_H5_Core) 适配。此模板构建 H5，原生 App 和小程序的打包由对应宿主负责。
 
-品牌标识将字母 **R** 与机器人的双眼、天线结合，使用蓝紫渐变。应用图标、登录页与加载屏复用 [logo.svg](./public/logo.svg)；README 使用由[封面 SVG](./docs/assets/robot-h5-banner.svg) 导出的高清 PNG。图片均保存在本仓库，使用原生 Markdown 相对路径引用。
+## 快速开始
 
-> 企业 GitLab 图片访问异常的已验证结果与排查步骤见 [GitLab 图片访问排查](docs/README.gitlab.md)。本实例的 API 替代入口也已反馈 404，暂不作为可用的图片来源。
+推荐 **Node.js 24.x** 和 **pnpm 11.8.0**。也支持 Node 22.13 以上的 22.x，详见 [.nvmrc](./.nvmrc) 和 [package.json](./package.json)。
+
+### 新建业务工程
+
+```bash
+npx --yes @agile-team/jh4j-cloud-cli@latest create my-h5 -t mobile.robot-h5 --yes --skip-install
+cd my-h5
+pnpm install --no-frozen-lockfile
+pnpm dev
+```
+
+打开终端显示的地址。第一次安装可能同步团队依赖，审阅后将 `package.json` 和 `pnpm-lock.yaml` 一起提交。后续安装采用冻结锁文件。脚手架已执行初始化，无需重复运行 setup。
+
+### 运行当前源码
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+未经初始化的完整源码默认打开[本地演示](http://localhost:8888/robot-h5/login)。演示登录采用预填账号，按图片输入验证码即可。短信演示码为 `123456`，发送后 5 分钟有效。正式预设关闭 Mock 和演示密码预填。
+
+### 如何确认用到了哪个版本
+
+| 你想核对 | 去哪里看 | 判断依据 |
+| --- | --- | --- |
+| JH4J 创建的模板 | 生成工程的 `.jhlc/project.json` | `template.id` 应为 `mobile.robot-h5`，`template.version` 是创建时使用的版本，`createdBy` 是脚手架版本 |
+| npm 当前分发版本 | `npm view @agile-team/h5-template version --registry=https://registry.npmjs.org/` | JH4J 默认从这个独立包获取模板，更新 CLI 不会替换已有业务工程 |
+| 克隆的源码 | `git rev-parse HEAD` 和 [template.manifest.json](./template.manifest.json) | 用提交与清单一起判断。开发分支、main 和 npm 同版本号也可能含不同文件 |
+| 线上演示或部署包 | [演示站 env.json](https://www.roboth5.top/env.json) 或部署目录的 `env.json` | 看 `application.version`、`build.commitSha`、`build.dirty` 和 `runtime.profile`。演示使用 Mock，不能证明业务接口已接通 |
+| 设备能力包 | `pnpm list @robot-h5/core --depth 0` | Core 独立发布，按消费工程的锁文件验收 |
+
+**看到旧内网地址时**，先核对项目来源和运行预设。再检查 [build/environments.json](./build/environments.json) 里的目标环境、代理和可信门户地址。npm registry 只控制依赖下载。公开模板刻意使用本机或示例地址，接入前需要替换部署配置。
 
 ## 选择使用场景
 
@@ -32,25 +67,16 @@ Robot H5 是企业移动端 Vue 应用模板，面向独立浏览器、App/PDA W
 
 [应用预设](./build/app-profiles.json)决定首页、Tab 和模块。[部署环境](./build/environments.json)决定 API、URL 前缀、部署路径和可信门户 Origin。两套正式预设都可以部署到 SIT、UAT、PRE 或生产。模板企业环境默认使用 `integrated`，已有项目从其他入口迁移时请先确认首页、Tab 和服务端菜单路径。
 
-## 快速开始
-
-需要 **Node.js 22.13+ 或 24.x**、**pnpm 11.8+**。推荐版本见 [.nvmrc](./.nvmrc)。
-
-```bash
-pnpm install --frozen-lockfile
-pnpm dev
-```
-
-打开 [本地演示](http://localhost:8888/robot-h5/login)。初始账号 `CHENY`、密码 `123456`，图形验证码按页面图片输入。短信演示码为 `123456`，发送后 5 分钟有效。正式预设关闭 Mock 和演示密码预填。
+### 手动初始化新副本
 
 新建项目时，先检查 [初始化配置](./project.config.json)，再预览和执行初始化。
 
 ```bash
-pnpm setup --yes --dry-run
-pnpm setup --yes
+pnpm run setup --yes --dry-run
+pnpm run setup --yes
 ```
 
-也可以直接运行 `pnpm setup` 交互填写参数。初始化会先验证所有配置，再更新应用 ID、标题、各环境 API 和部署地址。新生成且尚未建立 Git 工作区的项目可加 `--no-standards`，保留 ESLint、类型检查与锁文件，关闭提交工具的启用配置。
+也可以直接运行 `pnpm run setup` 交互填写参数。初始化会先验证所有配置，再更新应用 ID、标题、各环境 API 和部署地址。新生成且尚未建立 Git 工作区的项目可加 `--no-standards`，保留 ESLint、类型检查与锁文件，关闭提交工具的启用配置。
 
 开发 API 和 Vite 代理使用同一个有效地址。正式环境已配置独立的门户 Origin 时，调整 API 地址会保留该门户地址。`demo` 预设固定使用同源 `/api` 的内置 Mock，正式预设使用目标环境配置的 API 前缀。
 
@@ -147,7 +173,7 @@ flowchart LR
 
 ## 项目品牌
 
-移动端直接读取 `src/brand.config.json`，克隆仓库和使用 Robot CLI 创建项目均可配置。默认标题为 **Robot H5**。
+移动端直接读取 [品牌配置](./src/brand.config.json)。源码默认标题为 **Robot H5**。用 JH4J 创建时会写入所选标题，后续调整品牌只需修改这份配置和本地图片。
 
 | 字段 | 用途 |
 | --- | --- |
@@ -159,6 +185,17 @@ flowchart LR
 标题必填。其余字段留空沿用原有文案和图案。修改后重启开发服务，部署前重新构建。Logo 路径无需填写域名或部署前缀。
 
 ## 接入业务
+
+### Core 与移动端样式各自负责什么
+
+| 需要处理的事 | 对应入口 | 验收重点 |
+| --- | --- | --- |
+| 应用启动与宿主 | [main.ts](./src/main.ts)、[平台层](./src/platform/mbase/) | 独立浏览器保留导航。门户只显示一个导航头，切换业务页同步标题和返回状态 |
+| 扫码、定位、相机、上传 | [h5.config.ts](./src/h5.config.ts) 与 [Core](https://www.npmjs.com/package/@robot-h5/core) | 页面调用 Hook。设备权限、超时和取消都要有反馈，避免在业务页复制平台判断 |
+| 主题和组件 | [设计令牌](./src/styles/variables.scss)、[主题运行时](./src/hooks/useTheme/runtime.ts) | 默认独立主题支持个人颜色。若接入[统一移动样式包](https://github.com/ChenyCHENYU/wl-skills-mobile-ui)，按已发布版本的说明核对全局 CSS、首屏缓存、Vant 提供器和用户选色入口 |
+| 跨文档样式 | wl-mbase 和嵌入的 H5 分别接入 | iframe 与 WebView 不会继承另一份文档的 CSS。两端锁定同一套移动主题，分别检查明暗色、按钮高度和安全区 |
+
+门户交接后，检查地址栏与返回路径中的会话参数是否已清除。反馈故障时请勿粘贴带会话信息的完整链接。客户档案编辑要核对返回记录的 ID，保存未确认时保留编辑内容。头像和封面上传失败后由用户重试，收到有效图片地址才更新资料。
 
 ### 页面与路由
 
@@ -219,7 +256,7 @@ pnpm exec playwright install chromium webkit
 E2E_BROWSER=all pnpm test:e2e
 ```
 
-开发回归从当前环境读取应用 ID、访问前缀和端口。用 `pnpm setup` 初始化为其他应用后可以直接运行相同命令。
+开发回归从当前环境读取应用 ID、访问前缀和端口。用 `pnpm run setup` 初始化为其他应用后可以直接运行相同命令。
 
 正式产物需在构建后再运行预览测试。`E2E_PROFILE` 与 `dist/env.json` 一致，集成预览同时运行模拟门户和 API 的契约用例。
 

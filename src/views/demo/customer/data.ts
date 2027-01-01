@@ -37,6 +37,16 @@ export const CATEGORY_OPTIONS: PickerOption[] = Object.entries(CATEGORY_MAP).map
 
 export type { Customer } from '#/Customer/type';
 
+/** 客户接口可能用数字或十进制字符串返回主键。未返回有效主键时不能跳转或覆盖当前记录。 */
+export function hasCustomerId(record: { id?: unknown } | null | undefined, expected?: number) {
+    const raw = record?.id;
+    const id = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+    return typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+        && (expected === undefined || id === Number(expected));
+}
+
+export const unconfirmedSave = '无法确认保存结果，请先在列表核对客户记录';
+
 /** Tab 配置 */
 export const TAB_LIST = [
     { key: 'all', label: '全部客户' },
