@@ -5,7 +5,7 @@ import { useUserStore } from '@/store/modules/user';
 import { usePermissionStoreWidthOut } from '@/store/modules/permission';
 import { PageEnum } from '@/enums/pageEnum';
 import { appProfile } from '@/config/app-profile';
-import { cleanPortalParamsFromUrl, getRecoveryTarget, markPortalSource, portalHandoffKeys, readPortalHandoff } from '@/utils/auth';
+import { cleanPortalParamsFromUrl, getPortalRedirect, getRecoveryTarget, markPortalSource, readPortalHandoff } from '@/utils/auth';
 import { getSessionRevision, SessionChangedError } from '@/utils/auth/session';
 import { loadAccountPermissions, refreshAccountProfile } from '@/utils/auth/account';
 import { initializeMbaseCompanyContext } from '@/platform/mbase/company-context';
@@ -29,7 +29,7 @@ function errorRoute(to: RouteLocationNormalized, error: RuntimeError) {
     return { path: PageEnum.PORTAL_CONTEXT_ERROR, query: { redirect }, replace: true };
 }
 
-async function prepareHostSession() {
+function consumePortalHandoff() {
     const userStore = useUserStore();
     const { token, companyId, companyName } = readPortalHandoff();
     if (token) {
@@ -40,6 +40,11 @@ async function prepareHostSession() {
         markPortalSource();
         cleanPortalParamsFromUrl();
     }
+    return Boolean(token);
+}
+
+async function prepareHostSession() {
+    consumePortalHandoff();
     const revision = getSessionRevision();
     if (sessionInitialization?.revision === revision) return sessionInitialization.task;
     const task = initializeCurrentHostSession().finally(() => {
@@ -90,12 +95,8 @@ async function resolveHostNavigation(to: RouteLocationNormalized) {
     const result = await prepareHostSession();
     if (result === 'auth') return errorRoute(to, { kind: 'auth', code: 'PORTAL_SESSION_REQUIRED', message: '请从移动门户进入此应用，当前没有可用的门户会话。' });
     if (result === 'company') return errorRoute(to, { kind: 'company', code: 'COMPANY_CONTEXT_NOT_READY', message: '公司上下文尚未就绪，请重新同步后再继续。' });
-    // 清理 Router 将写回的 query，防止地址栏重新出现已经消费的凭证。
-    if (to.query.portal_token) {
-        const query = { ...to.query };
-        for (const key of portalHandoffKeys) delete query[key];
-        return { path: to.path, query, hash: to.hash, replace: true };
-    }
+    const redirect = getPortalRedirect(to);
+    if (redirect) return redirect;
     if (to.path === PageEnum.BASE_LOGIN) return { path: appProfile.home, replace: true };
     return undefined;
 }
@@ -119,6 +120,12 @@ async function resolveNavigation(to: RouteLocationNormalized) {
 }
 
 export function createRouterGuards(router: Router) {
+    // 宿主识别和状态管理已完成。先清理 Router 的原始入口，避免根路由重定向先解码 %26。
+    if (appProfile.auth === 'host' && consumePortalHandoff()) {
+        const { history } = router.options;
+        const target = getRecoveryTarget(history.location);
+        history.replace(target.replace(/^\/(?=[?#]|$)/, appProfile.home));
+    }
     router.beforeEach(async to => {
         clearTimeout(npTimer);
         npTimer = setTimeout(() => NProgress.start(), 80);

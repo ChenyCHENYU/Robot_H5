@@ -7,10 +7,25 @@
     import { type UploaderFileListItem, showFailToast } from 'vant';
     import { useFileUpload, compressImage } from '@robot-h5/core';
     defineOptions({ name: 'UploaderImage' });
-    const { upload, uploading } = useFileUpload();
+    const { upload, uploading, error, abort } = useFileUpload({ maxRetries: 0 });
+    let disposed = false;
+    onBeforeUnmount(() => {
+        disposed = true;
+        abort();
+    });
     const emit = defineEmits<{ uploaded: [url: string] }>();
     function beforeRead(file: File | File[]) {
         return (Array.isArray(file) ? file : [file]).every(item => ['image/jpeg', 'image/png'].includes(item.type)) || (showFailToast('请选择 JPG 或 PNG 图片'), false);
+    }
+    async function uploadImage(file: File) {
+        const result = await upload(file);
+        if (disposed) return;
+        if (error.value) throw error.value;
+        if (typeof result?.url !== 'string' || !result.url.trim()) {
+            showFailToast('未收到图片地址，头像或封面未更新');
+            return;
+        }
+        emit('uploaded', result.url.trim());
     }
     async function handleAfterRead(value: UploaderFileListItem | UploaderFileListItem[]) {
         const item = Array.isArray(value) ? value[0] : value;
@@ -24,12 +39,8 @@
                     reader.onerror = () => reject(reader.error);
                     reader.readAsDataURL(image);
                 });
-                emit('uploaded', url);
-            } else {
-                const result = await upload(item.file);
-                if (!result.url) throw new Error('上传接口没有返回图片地址');
-                emit('uploaded', result.url);
-            }
-        } catch { showFailToast('图片上传失败，请重试'); }
+                if (!disposed) emit('uploaded', url);
+            } else await uploadImage(item.file);
+        } catch { if (!disposed) showFailToast('图片上传失败，请重试'); }
     }
 </script>

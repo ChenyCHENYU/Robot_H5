@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router';
 import { getCustomerDetail } from '@/api/customer';
 import { useRouteAccessRecovery } from '@/router/session-navigation';
 import type { Customer } from '#/Customer/type';
+import { hasCustomerId } from './data';
 
 export function useCustomerRecord() {
     const { currentRoute } = useRouter();
@@ -37,7 +38,7 @@ export function useCustomerRecord() {
         try {
             const record = await getCustomerDetail(id, controller.signal);
             if (!isCurrent()) return;
-            if (Number(record.id) !== id) throw new Error('客户详情与当前记录不匹配');
+            if (!hasCustomerId(record, id)) throw new Error('客户详情与当前记录不匹配');
             customer.value = record;
             status.value = 'ready';
         } catch (error) {

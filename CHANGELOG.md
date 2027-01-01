@@ -2,16 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [release-please](https://github.com/googleapis/release-please) for commit guidelines.
 
-## [1.8.0] - 2026-08-28
+## [1.8.0]
 
 ### ✨ 新功能
 
+- 通过 `src/brand.config.json` 统一配置启动页和登录页的品牌标题、Logo 和文案。
 - 闭环 wl-mbase 公司上下文：入口优先完成服务端公司切换，再加载用户、菜单、权限和业务页面。
 - 新增 `server/explicit` 双模式、显式公司参数工具与按公司隔离的业务缓存键。
 - 新增公司上下文失败诊断页，缺参或同步失败时阻断业务请求并支持现场重试。
 
 ### 🛡️ 稳定性
 
+- 门户交接后清理查询串和深链中的会话参数，避免路由返回时重新写入地址栏。
+- 客户档案检查详情与保存回执中的记录标识，防止错配。
+- 头像和封面上传失败时不重复提交，图片地址为空时不更新资料。
 - integrated 请求统一使用 Bearer Token，并兼容平台 `2000/4001` 成功与登录失效状态码。
 - 普通 standalone 构建不包含公司切换接口，保持原登录、请求和产物行为。
 - 模板门禁覆盖公司同步顺序、权限请求上下文、诊断路由和集成产物。

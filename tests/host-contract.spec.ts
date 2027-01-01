@@ -61,6 +61,51 @@ test('公司与权限就绪后进入业务页，并清理地址栏凭证', async
     expect(requests.indexOf('/system/menu/getRouters')).toBeLessThan(requests.indexOf('/customer/list'));
 });
 
+test('门户参数位于 hash 时，刷新不会重新消费交接凭证，保留业务筛选', async ({ page }) => {
+    await mockPlatform(page);
+    await page.goto('customerArchive?view=active#summary?portal_token=contract-token%26suffix&companyId=company-a&from=portal&filter=a?b');
+    await expect(page.locator('.customer-list')).toBeVisible();
+    await expect(page).toHaveURL(url =>
+        url.search === '?view=active' && url.hash.startsWith('#summary?')
+        && new URLSearchParams(url.hash.slice('#summary?'.length)).toString() === 'filter=a%3Fb',
+    );
+    await page.reload();
+    await expect(page.locator('.customer-list')).toBeVisible();
+    expect(page.url()).not.toContain('portal_token');
+});
+
+for (const path of ['./', 'customerArchive']) {
+    test(`门户入口 ${path} 保留编码筛选值，历史记录不残留凭证片段`, async ({ page }) => {
+        await mockPlatform(page);
+        await page.goto(path + '#summary?filter=a%26b%2Bc%3Dd%23f&portal_token=contract-token%26suffix&companyId=company-a&from=portal');
+        await expect(page.locator('.customer-list')).toBeVisible();
+        const url = new URL(page.url());
+        expect(url.pathname).toMatch(/\/customerArchive$/);
+        expect(url.hash).toBe('#summary?filter=a%26b%2Bc%3Dd%23f');
+        expect(await page.evaluate(() => JSON.stringify(history.state))).not.toMatch(/portal_token|contract-token|suffix/);
+    });
+}
+
+test('公司交接失败后恢复原来的嵌套路由，回退与前进均不携带旧凭证', async ({ page }) => {
+    const scenario = { companyFails: true };
+    await mockPlatform(page, scenario);
+    await page.route('**/previous-page', route => route.fulfill({ contentType: 'text/html', body: 'previous' }));
+    await page.goto('previous-page');
+    await page.goto('customerArchive?view=active#/customer/list?filter=a?b&portal_token=contract-token&companyId=company-a&from=portal');
+    await expect(page.getByRole('heading', { name: '公司上下文未就绪' })).toBeVisible();
+    expect(decodeURIComponent(page.url())).not.toContain('contract-token');
+    scenario.companyFails = false;
+    await page.getByRole('button', { name: '重新同步' }).click();
+    await expect(page.locator('.customer-list')).toBeVisible();
+    const clean = /customerArchive\?view=active#\/customer\/list\?filter=a\?b$/;
+    await expect(page).toHaveURL(clean);
+    await page.goBack();
+    await expect(page).toHaveURL(/previous-page$/);
+    await page.goForward();
+    await expect(page).toHaveURL(clean);
+    expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('contract-token');
+});
+
 test('集成环境的无效业务地址显示404，可回到配置的业务首页', async ({ page }) => {
     await mockPlatform(page);
     await page.goto(portalEntry.replace('customerArchive?', 'removed-page?'));

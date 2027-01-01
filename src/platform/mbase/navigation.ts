@@ -55,7 +55,7 @@ async function reportRoute(route: RouteLocationNormalizedLoaded, ackRequestId = 
         console.warn('[mbase-navigation] 导航信息上报失败', {
             error,
             host,
-            route: route.fullPath,
+            route: route.path,
         });
     }
 }

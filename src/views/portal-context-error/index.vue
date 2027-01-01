@@ -101,7 +101,8 @@
         const origin = String(import.meta.env.VITE_MBASE_ORIGIN || '');
         try {
             const portal = new URL(origin);
-            const localPortal = import.meta.env.DEV && portal.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(portal.hostname);
+            // 与 vite.config.ts 校验一致。开发环境的预览产物也允许已配置的回环门户。
+            const localPortal = import.meta.env.MODE === 'development' && portal.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(portal.hostname);
             return portal.origin === origin && (portal.protocol === 'https:' || localPortal) ? origin : '';
         } catch { return ''; }
     }

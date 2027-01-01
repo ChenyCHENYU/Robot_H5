@@ -143,8 +143,8 @@
     import './form.scss';
     import { showToast, showConfirmDialog, type FormInstance } from 'vant';
     import { addCustomer, updateCustomer } from '@/api/customer';
-    import type { CustomerInput } from '#/Customer/type';
-    import { CATEGORY_MAP, CLASS_OPTIONS, CATEGORY_OPTIONS } from './data';
+    import type { Customer, CustomerInput } from '#/Customer/type';
+    import { CATEGORY_MAP, CLASS_OPTIONS, CATEGORY_OPTIONS, hasCustomerId, unconfirmedSave } from './data';
     import { useCustomerRecord } from './useCustomerRecord';
 
     defineOptions({ name: 'CustomerForm' });
@@ -200,6 +200,15 @@
     const formRef = ref<FormInstance>();
     const loading = ref(false);
 
+    async function showSavedRecord(result: Customer, expectedId?: number) {
+        if (!hasCustomerId(result, expectedId)) {
+            showToast(unconfirmedSave);
+            return;
+        }
+        showToast(expectedId ? '保存成功' : '新增成功');
+        await router.replace({ path: '/customerDetail', query: { id: String(result.id) } });
+    }
+
     const onSubmit = async () => {
         if (loading.value || !ready.value || !formRef.value) return;
         const origin = router.currentRoute.value;
@@ -211,8 +220,7 @@
             if (router.currentRoute.value !== origin || customer.value !== record) return;
             const result = record ? await updateCustomer(record.id, values) : await addCustomer(values);
             if (router.currentRoute.value !== origin) return;
-            showToast(record ? '保存成功' : '新增成功');
-            await router.replace({ path: '/customerDetail', query: { id: String(result.id) } });
+            await showSavedRecord(result, record?.id);
         } catch (error) { recoverAccess(error, origin); }
         finally { loading.value = false; }
     };
